@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import threading
 import http.server
@@ -129,6 +130,8 @@ def main():
         check("哈：下次結息 +11.60", "11.60" in ha["nexta"], ha["nexta"])
         check("哈：明細 15 列（3 存入 + 9 利息 + 3 到期進位）", ha["rows"] == 15, ha["rows"])
         check("哈：明細看得到「到期進位」", "到期進位" in ha["ledger"], ha["ledger"][:80])
+        check("哈：右上角大頭貼有載入（圖片檔案存在且顯示）",
+              page.evaluate("() => { const i=document.querySelector('img.avatar'); return !!(i && i.naturalWidth>0 && i.getBoundingClientRect().right > innerWidth*0.6); }"))
 
         # ---------- 2. 弟弟（吐）小孩頁 ----------
         tu = kid_text(page, f"{LOCAL}/data/tu/{TU}/index.html")
@@ -213,12 +216,12 @@ def main():
         check("買進 600 元 → 成功", "已寫入" in page.inner_text("#msg"), page.inner_text("#msg")[:100])
         payload = json.loads(base64.b64decode(mock["puts"][-1]["body"]["content"]).decode())
         buy = payload["events"][-1]
-        check("買進事件：股數 = 6.5573（600 ÷ 91.5 前一日收盤）", buy.get("shares") == 6.5573, buy)
-        check("買進事件：price_date 是前一個交易日 2026-12-30", buy.get("price_date") == "2026-12-30", buy)
+        check("買進事件：股數 = 6.6006（600 ÷ 90.9 最近收盤）", buy.get("shares") == 6.6006, buy)
+        check("買進事件：用到最新一筆收盤價 2026-12-31", buy.get("price_date") == "2026-12-31", buy)
         ha3 = kid_text(page, f"{LOCAL}/data/ha/{HA}/index.html")
         check("哈頁：現金剩 196、投資市值 ~596", ha3["cash"] == "196", ha3["cash"])
         check("哈頁：明細出現「買進 0050」", "買進 0050" in ha3["ledger"], ha3["ledger"][:120])
-        check("哈頁：投資區顯示股數", "6.5573" in ha3["invest"], ha3["invest"][:120])
+        check("哈頁：投資區顯示股數", "6.6006" in ha3["invest"], ha3["invest"][:120])
 
         # ---------- 8. 賣超過持股 → 擋下 ----------
         page.goto(f"{LOCAL}/data/parent/{PA}/index.html", wait_until="networkidle")
@@ -236,10 +239,10 @@ def main():
               page.inner_text("#msg")[:80])
 
         # ---------- 9. 賣出全部 ----------
-        page.fill("#s_shares", "6.5573")
+        page.fill("#s_shares", "6.6006")
         page.click("#submit")
         page.wait_for_selector("#msg .ok, #msg .err", timeout=15000)
-        check("賣出 6.5573 股 → 成功", "已寫入" in page.inner_text("#msg"), page.inner_text("#msg")[:100])
+        check("賣出 6.6006 股 → 成功", "已寫入" in page.inner_text("#msg"), page.inner_text("#msg")[:100])
         ha4 = kid_text(page, f"{LOCAL}/data/ha/{HA}/index.html")
         check("哈頁：賣出後投資區回到「還沒有投資」", "還沒有投資" in ha4["invest"], ha4["invest"][:60])
         # 買賣同日都用前一日收盤 91.5 → 賣回 599（floor(6.5573×91.5)），現金 196+599 = 795
@@ -259,11 +262,11 @@ def main():
         page.wait_for_selector("#omsg .ok, #omsg .err", timeout=15000)
         check("小孩自己買 300 元 0050 → 成功", "下單完成" in page.inner_text("#omsg"), page.inner_text("#omsg")[:100])
         kid_buy = json.loads(base64.b64decode(mock["puts"][-1]["body"]["content"]).decode())["events"][-1]
-        check("小孩下單寫進自己的檔、股數 3.2786（300 ÷ 91.5）",
-              kid_buy.get("type") == "buy" and kid_buy.get("shares") == 3.2786, kid_buy)
+        check("小孩下單寫進自己的檔、股數 3.3003（300 ÷ 90.9）",
+              kid_buy.get("type") == "buy" and kid_buy.get("shares") == 3.3003, kid_buy)
         tu2 = kid_text(page, f"{LOCAL}/data/tu/{TU}/index.html")
         check("小孩買完：現金 2,021、投資區出現持股",
-              tu2["cash"] == "2,021" and "3.2786" in tu2["invest"], f'{tu2["cash"]} / {tu2["invest"][:60]}')
+              tu2["cash"] == "2,021" and "3.3003" in tu2["invest"], f'{tu2["cash"]} / {tu2["invest"][:60]}')
         check("小孩買完：總資產幾乎不變（2,321 → 2,320 上下）",
               abs(int(tu2["total"].replace(",", "")) - 2321) <= 2, tu2["total"])
         # 現金不足要擋
@@ -281,7 +284,7 @@ def main():
         check("小孩賣超過持股 → 被擋、沒有寫入",
               "持股不足" in page.inner_text("#omsg") and len(mock["puts"]) == nputs, page.inner_text("#omsg")[:90])
         # 全部賣回
-        page.fill("#o_shares", "3.2786")
+        page.fill("#o_shares", "3.3003")
         page.click("#osubmit")
         page.wait_for_selector("#omsg .ok, #omsg .err", timeout=15000)
         check("小孩賣光 → 成功", "下單完成" in page.inner_text("#omsg"), page.inner_text("#omsg")[:100])
@@ -366,14 +369,28 @@ def main():
         # ---------- 10. JS 錯誤檢查 ----------
         check("整段測試沒有 JS 例外", not errors, errors[:3])
 
-        # ---------- 11. 線上煙霧測試 ----------
+        # ---------- 11. 線上煙霧測試（用線上真實資料算期望值，不寫死金額）----------
+        def live_expected(kid, slug):
+            raw = f"https://raw.githubusercontent.com/aibotchao-cell/kb-site/main/docs/data/{kid}/{slug}/events.json"
+            ev = urllib.request.urlopen(raw, timeout=30).read().decode()
+            px = urllib.request.urlopen("https://raw.githubusercontent.com/aibotchao-cell/kb-site/main/docs/prices.json", timeout=30).read().decode()
+            eng = "file:///" + os.path.join(DOCS, "assets", "engine.js").replace("\\", "/")
+            js = ("import {simulate} from '" + eng + "';"
+                  "const ev=JSON.parse(process.argv[1]),px=JSON.parse(process.argv[2]);"
+                  "const d=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);"
+                  "const r=simulate(ev.events,{asOf:d,prices:px});"
+                  "const n=x=>Math.abs(x).toFixed(0).replace(/\\B(?=(\\d{3})+(?!\\d))/g,',');"
+                  "console.log(n(r.totalAssets));")
+            return subprocess.run(["node", "--input-type=module", "-e", js, ev, px],
+                                  capture_output=True, text=True, encoding="utf-8").stdout.strip()
+
         p2 = ctx.new_page()
-        p2.goto(LIVE + f"data/ha/{HA}/index.html", wait_until="networkidle")
-        p2.wait_for_function("document.getElementById('total').textContent !== '—'", timeout=20000)
-        check("線上（GitHub Pages）哈頁 = 696", p2.inner_text("#total") == "696", p2.inner_text("#total"))
-        p2.goto(LIVE + f"data/tu/{TU}/index.html", wait_until="networkidle")
-        p2.wait_for_function("document.getElementById('total').textContent !== '—'", timeout=20000)
-        check("線上（GitHub Pages）吐頁 = 2,321", p2.inner_text("#total") == "2,321", p2.inner_text("#total"))
+        for kid, slug, label in (("ha", HA, "哈"), ("tu", TU, "吐")):
+            want = live_expected(kid, slug)
+            p2.goto(LIVE + f"data/{kid}/{slug}/index.html", wait_until="networkidle")
+            p2.wait_for_function("document.getElementById('total').textContent !== '—'", timeout=20000)
+            got = p2.inner_text("#total")
+            check(f"線上（GitHub Pages）{label}頁 = 線上資料算出的 {want}", got == want, f"{got} vs {want}")
         r = urllib.request.urlopen(urllib.request.Request(LIVE + "robots.txt"), timeout=20)
         check("線上 robots.txt 擋爬蟲", "Disallow: /" in r.read().decode())
         br.close()

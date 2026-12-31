@@ -32,8 +32,13 @@ function kidPage(kid) {
 <title>${cfg.names[kid]} 的存錢簿</title>
 <link rel="stylesheet" href="../../../assets/kbank.css"></head>
 <body>
-<h1 id="hname">${cfg.names[kid]} 的存錢簿</h1>
-<div class="muted" id="updated"></div>
+<div class="hero">
+  <div>
+    <h1 id="hname">${cfg.names[kid]} 的存錢簿</h1>
+    <div class="muted" id="updated"></div>
+  </div>
+  <img class="avatar" src="../../../assets/${kid}.webp" alt="${cfg.names[kid]}">
+</div>
 
 <div class="card total">
   <div class="label">我的總資產</div>
@@ -183,8 +188,9 @@ function renderOrder(){
   const px = state.prices[$('o_ticker').value];
   if (px) {
     const pdate = px.prev_date || px.date, pclose = px.prev_close || px.close;
+    const tag = (pdate === todayStr()) ? '今日收盤' : '前一交易日收盤';
     $('o_hint').textContent = '現金 ' + ntd(state.sim.cash, 2) + ' ・ 成交價用 ' +
-      pdate + ' 收盤 ' + pclose + '（前一個交易日）';
+      pdate + ' ' + tag + ' ' + pclose;
   }
   const h = heldOf();
   $('o_shint').textContent = S.tickers.map(t => t + '：' + (h[t] ? h[t].shares : 0) + ' 股').join('　');
@@ -268,7 +274,7 @@ refresh();
 /* ============================ 家長頁 ============================ */
 function parentPage() {
   const s = {
-    kids: Object.keys(cfg.names).map((k) => ({ kid: k, name: cfg.names[k], slug: cfg.links[k] })),
+    kids: Object.keys(cfg.names).map((k) => ({ kid: k, name: cfg.names[k], slug: cfg.links[k], avatar: '../../../assets/' + k + '.webp' })),
     rate: cfg.rate,
     tickers: cfg.tickers,
     pinSha: cfg.parent_pin_sha256,
@@ -458,8 +464,10 @@ function render(){
     const r = sim(k.kid);
     tot += r.totalAssets; cash += r.cash; mv += r.marketValue;
     return \`<div class="row">
-      <div class="l"><div class="t">\${k.name}</div>
-        <div class="s">現金 \${ntd(r.cash)} ・ 投資 \${ntd(r.marketValue)}</div></div>
+      <div class="l" style="display:flex;gap:10px;align-items:center">
+        <img class="avatar sm" src="\${k.avatar}" alt="\${k.name}">
+        <div><div class="t">\${k.name}</div>
+        <div class="s">現金 \${ntd(r.cash)} ・ 投資 \${ntd(r.marketValue)}</div></div></div>
       <div class="a">\${ntd(r.totalAssets)}
         <span class="bal">下次結息 \${r.nextSettlement? r.nextSettlement.date : '—'}</span></div>
     </div>\`;
@@ -490,7 +498,8 @@ function updateHints(){
   r.invest.forEach(i=>held[i.ticker]={shares:i.shares});
   $('s_hint').textContent = S.tickers.map(t=>t+'：'+(held[t]?held[t].shares:0)+' 股').join('　');
   const pr = state.prices[$('b_ticker').value];
-  if (pr) $('b_hint').textContent = '可用收盤價：' + pr.date + ' = ' + pr.close + '（買進用前一個交易日收盤價）';
+  if (pr) $('b_hint').textContent = '成交價：' + pr.date + ' ' +
+    (pr.date === todayStr() ? '今日收盤' : '前一交易日收盤') + ' ' + (pr.prev_close || pr.close);
   // 賣出標的下拉只顯示有持股的
   [...$('s_ticker').options].forEach(o=>{ o.disabled = !(held[o.value] && held[o.value].shares>0); });
 }

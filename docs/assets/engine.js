@@ -283,7 +283,9 @@ export function priceFor(dateStr, prices, ticker) {
   const cands = [];
   if (p.date) cands.push({ date: p.date, close: Number(p.close) });
   if (p.prev_date) cands.push({ date: p.prev_date, close: Number(p.prev_close) });
-  const usable = cands.filter((c) => c.close > 0 && c.date < dateStr).sort((a, b) => (a.date < b.date ? 1 : -1));
+  // 2027-01-01 改：13:30 收盤後就用「當日」收盤價（prices.json 由 cron 13:40 更新），
+  // 還沒更新時自然退回前一個交易日 → 一律取「<= 下單日」中最新的一筆
+  const usable = cands.filter((c) => c.close > 0 && c.date <= dateStr).sort((a, b) => (a.date < b.date ? 1 : -1));
   return usable[0] || null;
 }
 

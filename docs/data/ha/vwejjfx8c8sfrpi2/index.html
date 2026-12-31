@@ -5,8 +5,13 @@
 <title>品衡（哈哈） 的存錢簿</title>
 <link rel="stylesheet" href="../../../assets/kbank.css"></head>
 <body>
-<h1 id="hname">品衡（哈哈） 的存錢簿</h1>
-<div class="muted" id="updated"></div>
+<div class="hero">
+  <div>
+    <h1 id="hname">品衡（哈哈） 的存錢簿</h1>
+    <div class="muted" id="updated"></div>
+  </div>
+  <img class="avatar" src="../../../assets/ha.webp" alt="品衡（哈哈）">
+</div>
 
 <div class="card total">
   <div class="label">我的總資產</div>
@@ -156,8 +161,9 @@ function renderOrder(){
   const px = state.prices[$('o_ticker').value];
   if (px) {
     const pdate = px.prev_date || px.date, pclose = px.prev_close || px.close;
+    const tag = (pdate === todayStr()) ? '今日收盤' : '前一交易日收盤';
     $('o_hint').textContent = '現金 ' + ntd(state.sim.cash, 2) + ' ・ 成交價用 ' +
-      pdate + ' 收盤 ' + pclose + '（前一個交易日）';
+      pdate + ' ' + tag + ' ' + pclose;
   }
   const h = heldOf();
   $('o_shint').textContent = S.tickers.map(t => t + '：' + (h[t] ? h[t].shares : 0) + ' 股').join('　');

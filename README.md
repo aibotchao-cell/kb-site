@@ -16,7 +16,7 @@
 | 給付 | 期滿／結清時**無條件進位**到整數（截圖 348 證明：347.29 → 348） |
 | 到期 | 自動續存，本金連息續滾 |
 | 期中提領 | 只給已完成整年的利息，FIFO 從最舊存款扣 |
-| 投資 | 只有 0050 / 0056，零股 4 位；成交價＝**下單前一個交易日收盤價**；不可透支 |
+| 投資 | 只有 0050 / 0056，零股 4 位；成交價＝**下單當日收盤價（13:30 收盤後 cron 13:40 更新；尚未更新時自動退回前一個交易日）**；不可透支 |
 | 配息 | 每月 1 號自動查、按除息日持股入帳（帳上以除息日為入帳日，實際發放日晚一個月） |
 | 權限 | 小孩連結只看自己；家長頁要 6 位 PIN（**家長頁最下方可自己改**，改完立刻生效） |
 | 配色 | 淺色系，與「哈哈/吐吐 足球特輯」同一套語彙（#fff / #111 / #767676 / #f1f1f1 / #e9e9e9） |
@@ -30,6 +30,7 @@
 docs/                      # 推上 GitHub Pages 的內容（Pages 來源：main /docs）
   assets/engine.js         # ★ 唯一計算引擎（網站與 cron 共用）
   assets/kbank.css
+  assets/ha.webp、tu.webp  # 小孩頁右上角大頭貼（換圖只要覆蓋同名檔）
   config.json              # 利率、標的、PIN hash、三條連結、sheet_id
   prices.json              # 收盤價（cron 更新）
   data/<kid>/<亂碼>/       # 每個小孩的 index.html + events.json（亂碼＝專屬連結）
@@ -108,7 +109,7 @@ bash scripts/run_sheet_sync.sh
 
 | 名稱 | 時間 | 腳本 |
 |---|---|---|
-| kbank-收盤價 | 週一~五 14:40 | `kbank_prices.py` → `prices_cron.py` |
+| kbank-收盤價 | 週一~五 13:40 與 14:40 各一次 | `kbank_prices.py` → `prices_cron.py` |
 | kbank-配息入帳 | 每月 1 號 08:00 | `kbank_dividend.py` → `dividend_cron.py` |
 | kbank-零用金 | 每天 07:10 | `kbank_allowance.py` → `allowance_cron.py` |
 | kbank-Sheet鏡射 | 每天 23:00 | `kbank_sheet_sync.py` → `run_sheet_sync.sh` |

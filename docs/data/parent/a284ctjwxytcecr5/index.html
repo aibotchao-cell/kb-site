@@ -124,7 +124,7 @@
 
 <script type="module">
 import { simulate, ntd, fmtDate, validateBuy, validateSell } from '../../../assets/engine.js';
-const S = {"kids":[{"kid":"ha","name":"品衡（哈哈）","slug":"vwejjfx8c8sfrpi2"},{"kid":"tu","name":"品安（兔兔）","slug":"z7gdfbr6c5f9vmke"}],"rate":0.05,"tickers":["0050","0056"],"pinSha":"7ab949490e8124ea232a4a0c375762d13e6f401e2463cbe14a58aa9e5578e35d","repo":"aibotchao-cell/kb-site","branch":"main","dataBase":"../../","pricesUrl":"../../../prices.json","apiBase":"https://api.github.com","cfgUrl":"../../../config.json","cfgPath":"docs/config.json","allowUrl":"../../../allowance.json","allowPath":"docs/allowance.json","sheetUrl":"https://docs.google.com/spreadsheets/d/1vNQ777aMgGSLs5lCGP36hmxJMx1hexF55YJN_WP_ZR4/edit","commitsUrl":"https://github.com/aibotchao-cell/kb-site/commits/main"};
+const S = {"kids":[{"kid":"ha","name":"品衡（哈哈）","slug":"vwejjfx8c8sfrpi2","avatar":"../../../assets/ha.webp"},{"kid":"tu","name":"品安（兔兔）","slug":"z7gdfbr6c5f9vmke","avatar":"../../../assets/tu.webp"}],"rate":0.05,"tickers":["0050","0056"],"pinSha":"7ab949490e8124ea232a4a0c375762d13e6f401e2463cbe14a58aa9e5578e35d","repo":"aibotchao-cell/kb-site","branch":"main","dataBase":"../../","pricesUrl":"../../../prices.json","apiBase":"https://api.github.com","cfgUrl":"../../../config.json","cfgPath":"docs/config.json","allowUrl":"../../../allowance.json","allowPath":"docs/allowance.json","sheetUrl":"https://docs.google.com/spreadsheets/d/1vNQ777aMgGSLs5lCGP36hmxJMx1hexF55YJN_WP_ZR4/edit","commitsUrl":"https://github.com/aibotchao-cell/kb-site/commits/main"};
 const $ = (id)=>document.getElementById(id);
 const state = { prices:{}, data:{}, type:'deposit', cfg:null, allow:{rules:[]} };
 
@@ -175,8 +175,10 @@ function render(){
     const r = sim(k.kid);
     tot += r.totalAssets; cash += r.cash; mv += r.marketValue;
     return `<div class="row">
-      <div class="l"><div class="t">${k.name}</div>
-        <div class="s">現金 ${ntd(r.cash)} ・ 投資 ${ntd(r.marketValue)}</div></div>
+      <div class="l" style="display:flex;gap:10px;align-items:center">
+        <img class="avatar sm" src="${k.avatar}" alt="${k.name}">
+        <div><div class="t">${k.name}</div>
+        <div class="s">現金 ${ntd(r.cash)} ・ 投資 ${ntd(r.marketValue)}</div></div></div>
       <div class="a">${ntd(r.totalAssets)}
         <span class="bal">下次結息 ${r.nextSettlement? r.nextSettlement.date : '—'}</span></div>
     </div>`;
@@ -207,7 +209,8 @@ function updateHints(){
   r.invest.forEach(i=>held[i.ticker]={shares:i.shares});
   $('s_hint').textContent = S.tickers.map(t=>t+'：'+(held[t]?held[t].shares:0)+' 股').join('　');
   const pr = state.prices[$('b_ticker').value];
-  if (pr) $('b_hint').textContent = '可用收盤價：' + pr.date + ' = ' + pr.close + '（買進用前一個交易日收盤價）';
+  if (pr) $('b_hint').textContent = '成交價：' + pr.date + ' ' +
+    (pr.date === todayStr() ? '今日收盤' : '前一交易日收盤') + ' ' + (pr.prev_close || pr.close);
   // 賣出標的下拉只顯示有持股的
   [...$('s_ticker').options].forEach(o=>{ o.disabled = !(held[o.value] && held[o.value].shares>0); });
 }
