@@ -1,8 +1,7 @@
 {
   "kid": "ha",
   "version": 1,
-  "seed_source": "Albert 手機提醒事項截圖 2026-12-31（紅字日期＝給錢日）",
-  "updated": "2026-12-31T16:27:08.759Z",
+  "updated": "2026-12-31T16:56:04.309Z",
   "events": [
     {
       "id": "ha-d1",
@@ -39,6 +38,16 @@
       "rate": 0.05,
       "term_years": null,
       "note": "零用錢"
+    },
+    {
+      "id": "k-1798736164309",
+      "type": "buy",
+      "date": "2027-01-01",
+      "ticker": "0050",
+      "amount": 7799.99,
+      "price_used": 90.9,
+      "price_date": "2026-12-31",
+      "shares": 85.8085
     }
   ]
 }
