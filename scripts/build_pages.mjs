@@ -279,6 +279,10 @@ function parentPage() {
     apiBase: 'https://api.github.com',
     cfgUrl: '../../../config.json',
     cfgPath: 'docs/config.json',
+    allowUrl: '../../../allowance.json',
+    allowPath: 'docs/allowance.json',
+    sheetUrl: cfg.sheet_id ? ('https://docs.google.com/spreadsheets/d/' + cfg.sheet_id + '/edit') : '',
+    commitsUrl: 'https://github.com/' + cfg.repo + '/commits/main',
   };
   return `<!doctype html><html lang="zh-Hant"><head>${META}
 <title>家長區</title>
@@ -286,8 +290,8 @@ function parentPage() {
 <body>
 <div id="gate" class="gate">
   <h1>家長區</h1>
-  <div class="muted" style="margin:8px 0 16px">請輸入 6 位數字密碼</div>
-  <input id="pin" class="pin" type="password" inputmode="numeric" maxlength="6" placeholder="••••••">
+  <div class="muted" style="margin:8px 0 16px">請輸入密碼</div>
+  <input id="pin" class="pin" type="password" inputmode="numeric" maxlength="8" placeholder="••••">
   <button id="pinbtn">進入</button>
   <div id="pinerr" class="err hide"></div>
 </div>
@@ -343,13 +347,47 @@ function parentPage() {
     <div id="msg"></div>
   </div>
 
+  <h2>零用金（自動發放）</h2>
+  <div class="card">
+    <div class="muted">設定後每天 07:10 自動檢查，到期就存進去（漏跑會補發）。以發放日入帳。</div>
+    <div id="allowlist" style="margin-top:10px"></div>
+    <label>給誰</label>
+    <select id="a_kid"></select>
+    <label>金額（元）</label>
+    <input id="a_amount" type="number" inputmode="decimal" step="1" placeholder="100">
+    <label>週期</label>
+    <select id="a_cycle">
+      <option value="monthly">每月</option>
+      <option value="yearly">每年</option>
+    </select>
+    <div id="a_monthbox" class="hide">
+      <label>幾月</label>
+      <input id="a_month" type="number" min="1" max="12" value="1">
+    </div>
+    <label id="a_daylabel">每月幾號</label>
+    <input id="a_day" type="number" min="1" max="31" value="5">
+    <label>開始日</label>
+    <input id="a_start" type="date">
+    <label>備註</label>
+    <input id="a_note" type="text" placeholder="零用金">
+    <button id="a_add">新增規則</button>
+    <div id="amsg"></div>
+  </div>
+
+  <h2>備份與修改紀錄</h2>
+  <div class="card">
+    <div class="linkbox"><code>Google Sheet（帳本＋每日快照）</code><button id="open_sheet">開啟</button></div>
+    <div class="linkbox"><code>GitHub 修改紀錄（每一次異動）</code><button id="open_git">開啟</button></div>
+    <div class="muted">「異動紀錄」分頁只增不減：網站上的資料就算被刪掉，Sheet 裡仍留著；git 也保留每一次 commit。</div>
+  </div>
+
   <h2>更改密碼</h2>
   <div class="card">
-    <div class="muted">6 位數字。改完立刻生效，三條連結都不受影響。</div>
-    <label>新密碼（6 位數字）</label>
-    <input id="np1" type="password" inputmode="numeric" maxlength="6" placeholder="••••••">
+    <div class="muted">4~8 位數字。改完立刻生效，三條連結都不受影響。</div>
+    <label>新密碼（4~8 位數字）</label>
+    <input id="np1" type="password" inputmode="numeric" maxlength="8" placeholder="••••">
     <label>再輸入一次</label>
-    <input id="np2" type="password" inputmode="numeric" maxlength="6" placeholder="••••••">
+    <input id="np2" type="password" inputmode="numeric" maxlength="8" placeholder="••••">
     <button id="pinchange">更改密碼</button>
     <div id="pinmsg"></div>
   </div>
@@ -371,7 +409,7 @@ function parentPage() {
 import { simulate, ntd, fmtDate, validateBuy, validateSell } from '../../../assets/engine.js';
 const S = ${JSON.stringify(s)};
 const $ = (id)=>document.getElementById(id);
-const state = { prices:{}, data:{}, type:'deposit', cfg:null };
+const state = { prices:{}, data:{}, type:'deposit', cfg:null, allow:{rules:[]} };
 
 function todayStr(){ const d=new Date(); const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); }
 const b64 = (str)=>{ const b=new TextEncoder().encode(str); let s=''; b.forEach(x=>s+=String.fromCharCode(x)); return btoa(s); };
@@ -383,7 +421,7 @@ async function sha256hex(s){
 }
 $('pinbtn').onclick = async ()=>{
   const v = $('pin').value.trim();
-  if (v.length !== 6) { showPinErr('要 6 位數字'); return; }
+  if (!/^[0-9]{4,8}$/.test(v)) { showPinErr('密碼是 4~8 位數字'); return; }
   // 每次開門都先抓一次遠端 config，家長改過密碼立刻生效（不會被寫死在頁面裡的舊 hash 卡住）
   if (!state.cfg) {
     try { state.cfg = await fetch(S.cfgUrl + '?t=' + Date.now()).then(r => r.json()); } catch (e) { /* 離線就用頁面內建的 */ }
@@ -472,6 +510,9 @@ function boot(){
   $('b_ticker').innerHTML = S.tickers.map(t=>\`<option value="\${t}">\${t}</option>\`).join('');
   $('s_ticker').innerHTML = S.tickers.map(t=>\`<option value="\${t}">\${t}</option>\`).join('');
   $('f_date').value = todayStr();
+  $('a_kid').innerHTML = S.kids.map(k => '<option value="' + k.kid + '">' + k.name + '</option>').join('');
+  $('a_start').value = todayStr();
+  fetch(S.allowUrl + '?t=' + Date.now()).then(r => r.json()).then(function(a){ state.allow = a; renderAllow(); }).catch(function(){});
   $('kid').onchange = updateHints;
   $('b_ticker').onchange = updateHints;
   $('b_amount').oninput = updateHints;
@@ -517,12 +558,92 @@ async function commitFile(relPath, obj, msg){
   return true;
 }
 
+/* ---- 零用金規則 ---- */
+function renderAllow(){
+  const box = $('allowlist');
+  const rs = state.allow.rules || [];
+  if (!rs.length) { box.innerHTML = '<div class="muted">還沒有設定。</div>'; return; }
+  box.innerHTML = rs.map(function(x, i){
+    const who = (S.kids.find(function(k){ return k.kid === x.kid; }) || {}).name || x.kid;
+    const cyc = x.cycle === 'yearly' ? ('每年 ' + (x.month||1) + '/' + x.day + ' 日') : ('每月 ' + x.day + ' 號');
+    const off = x.active === false ? '（已停用）' : '';
+    return '<div class="row"><div class="l"><div class="t">' + who + ' ' + ntd(x.amount) + ' 元 ' + off + '</div>' +
+      '<div class="s">' + cyc + ' ・ 從 ' + x.start + ' 起' + (x.end ? (' 到 ' + x.end) : '') + (x.note ? (' ・ ' + x.note) : '') + '</div></div>' +
+      '<div class="a"><button class="ghost" style="padding:6px 10px;font-size:12px;margin:0" data-i="' + i + '" data-act="toggle">' +
+      (x.active === false ? '啟用' : '停用') + '</button>' +
+      '<button class="ghost" style="padding:6px 10px;font-size:12px;margin:6px 0 0" data-i="' + i + '" data-act="del">刪除</button></div></div>';
+  }).join('');
+  box.querySelectorAll('button').forEach(function(b){
+    b.onclick = async function(){
+      const i = Number(b.dataset.i);
+      const rules = state.allow.rules.slice();
+      if (b.dataset.act === 'del') {
+        if (!confirm('確定刪除這條零用金規則？（已發出去的錢不會被收回）')) return;
+        rules.splice(i, 1);
+      } else {
+        rules[i] = Object.assign({}, rules[i], { active: rules[i].active === false });
+      }
+      try {
+        b.disabled = true;
+        await saveAllow(rules, b.dataset.act === 'del' ? 'kbank: 刪除零用金規則' : 'kbank: 切換零用金規則');
+        $('amsg').innerHTML = '<div class="ok">已更新零用金設定。</div>';
+      } catch (e) {
+        $('amsg').innerHTML = '<div class="err">' + e.message + '</div>';
+      } finally { b.disabled = false; renderAllow(); }
+    };
+  });
+}
+
+async function saveAllow(rules, msg){
+  const obj = Object.assign({}, state.allow, { rules: rules, updated: new Date().toISOString() });
+  await commitFile(S.allowPath, obj, msg);
+  state.allow = obj;
+}
+
+$('a_cycle').onchange = function(){
+  const yearly = $('a_cycle').value === 'yearly';
+  $('a_monthbox').classList.toggle('hide', !yearly);
+  $('a_daylabel').textContent = yearly ? '幾號' : '每月幾號';
+};
+
+$('a_add').onclick = async function(){
+  const box = $('amsg'); box.innerHTML = '';
+  try {
+    const kid = $('a_kid').value;
+    const amount = Number($('a_amount').value);
+    const cycle = $('a_cycle').value;
+    const day = Number($('a_day').value);
+    const month = Number($('a_month').value);
+    const start = $('a_start').value || todayStr();
+    if (!(amount > 0)) throw new Error('金額要大於 0');
+    if (!(day >= 1 && day <= 31)) throw new Error('日期請填 1~31');
+    if (cycle === 'yearly' && !(month >= 1 && month <= 12)) throw new Error('月份請填 1~12');
+    const rule = {
+      id: 'r' + Date.now().toString(36), kid: kid, amount: amount, rate: S.rate, cycle: cycle,
+      day: day, month: cycle === 'yearly' ? month : null, start: start, end: null,
+      note: $('a_note').value || '零用金', active: true
+    };
+    $('a_add').disabled = true; $('a_add').textContent = '寫入中…';
+    await saveAllow((state.allow.rules || []).concat([rule]), 'kbank: 新增零用金規則');
+    renderAllow();
+    $('a_amount').value = ''; $('a_note').value = '';
+    box.innerHTML = '<div class="ok">已新增，明天早上 07:10 起會自動發放。</div>';
+  } catch (e) {
+    box.innerHTML = '<div class="err">' + e.message + '</div>';
+  } finally {
+    $('a_add').disabled = false; $('a_add').textContent = '新增規則';
+  }
+};
+
+$('open_sheet').onclick = function(){ if (S.sheetUrl) window.open(S.sheetUrl, '_blank'); else alert('還沒建立 Sheet'); };
+$('open_git').onclick = function(){ window.open(S.commitsUrl, '_blank'); };
+
 /* ---- 更改密碼 ---- */
 $('pinchange').onclick = async () => {
   const box = $('pinmsg'); box.innerHTML = '';
   const a = $('np1').value.trim(), b = $('np2').value.trim();
   try {
-    if (!/^[0-9]{6}$/.test(a)) throw new Error('新密碼要 6 位數字');
+    if (!/^[0-9]{4,8}$/.test(a)) throw new Error('新密碼要 4~8 位數字');
     if (a !== b) throw new Error('兩次輸入不一樣');
     const h = await sha256hex(a);
     const cfg = state.cfg || (await fetch(S.cfgUrl + '?t=' + Date.now()).then(r => r.json()));

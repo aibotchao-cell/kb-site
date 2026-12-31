@@ -20,7 +20,9 @@
 | 配息 | 每月 1 號自動查、按除息日持股入帳（帳上以除息日為入帳日，實際發放日晚一個月） |
 | 權限 | 小孩連結只看自己；家長頁要 6 位 PIN（**家長頁最下方可自己改**，改完立刻生效） |
 | 配色 | 淺色系，與「哈哈/吐吐 足球特輯」同一套語彙（#fff / #111 / #767676 / #f1f1f1 / #e9e9e9） |
-| Sheet | 網站是正本，Sheet 是鏡子，每天 23:00 同步 |
+| Sheet | 網站是正本；每天 23:00 同步。**五個快照分頁**（總覽／存款／利息／投資買賣／配息）會被覆寫，**`異動紀錄` 分頁只增不減**（append-only 帳本，網站上的資料被刪也留著）。家長頁可一鍵開啟 |
+| 零用金 | 家長頁設定「每月 X 號／每年 M 月 D 日、金額、開始日」→ cron 每天 07:10 自動存入，漏跑會補發，重複跑不會重複發 |
+| 修改紀錄 | 每次異動都是一個 git commit（`https://github.com/aibotchao-cell/kb-site/commits/main`），家長頁有直連 |
 
 ## 檔案結構
 
@@ -52,8 +54,9 @@ tests/
 ```bash
 # 測試
 node --test scripts/test_engine.mjs                      # 23 個單元測試
+python tests/test_allowance.py                           # 14 個零用金測試
 python tests/test_crons.py                               # 13 個 cron 測試
-<hermes venv python> tests/e2e.py                        # 38 個 E2E（三角色）
+<hermes venv python> tests/e2e.py                        # 64 個 E2E（三角色＋下單＋改密碼＋零用金）
 node scripts/verify_scenarios.mjs                        # 產生 VERIFICATION.md
 
 # 資料
@@ -107,6 +110,7 @@ bash scripts/run_sheet_sync.sh
 |---|---|---|
 | kbank-收盤價 | 週一~五 14:40 | `kbank_prices.py` → `prices_cron.py` |
 | kbank-配息入帳 | 每月 1 號 08:00 | `kbank_dividend.py` → `dividend_cron.py` |
+| kbank-零用金 | 每天 07:10 | `kbank_allowance.py` → `allowance_cron.py` |
 | kbank-Sheet鏡射 | 每天 23:00 | `kbank_sheet_sync.py` → `run_sheet_sync.sh` |
 
 三個都「沒事就完全靜默」，只有出錯或真的有新資料才講話。

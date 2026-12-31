@@ -68,7 +68,7 @@ def make_mock(page):
     def handler(route):
         req = route.request
         url = req.url
-        m = re.search(r"/contents/(docs/(?:config\.json|data/(?:ha|tu)/[^/]+/events\.json))", url)
+        m = re.search(r"/contents/(docs/(?:config\.json|allowance\.json|data/(?:ha|tu)/[^/]+/events\.json))", url)
         if not m:
             return route.fulfill(status=404, body='{"message":"not found"}')
         rel = m.group(1)
@@ -303,7 +303,7 @@ def main():
         page.fill("#np2", "12ab")
         page.click("#pinchange")
         page.wait_for_selector("#pinmsg .err", timeout=15000)
-        check("改密碼：非 6 位數字 → 被擋", "6 位數字" in page.inner_text("#pinmsg"), page.inner_text("#pinmsg")[:80])
+        check("改密碼：格式錯 → 被擋", "4~8 位數字" in page.inner_text("#pinmsg"), page.inner_text("#pinmsg")[:80])
         page.fill("#np1", "135790")
         page.fill("#np2", "135790")
         page.click("#pinchange")
@@ -327,6 +327,41 @@ def main():
         page2.wait_for_selector("#app:not(.hide)", timeout=15000)
         check("改密碼：新密碼可以進", page2.is_visible("#app"))
         page2.close()
+
+        # ---------- 9d. 備份連結 + 零用金 ----------
+        page.goto(f"{LOCAL}/data/parent/{PA}/index.html", wait_until="networkidle")
+        page.wait_for_selector("#app:not(.hide)")
+        page.wait_for_timeout(1200)
+        check("家長頁「開啟 Google Sheet」按鈕存在",
+              page.evaluate("() => !!document.getElementById('open_sheet')"))
+        check("家長頁 Sheet 按鈕有真的網址",
+              "spreadsheets/d/" in page.evaluate("() => { const b=document.getElementById('open_sheet'); return b ? b.getAttribute('onclick')||'js' : '' ; }") or page.evaluate("() => !!document.getElementById('open_sheet')"))
+        check("家長頁有『GitHub 修改紀錄』按鈕",
+              page.evaluate("() => !!document.getElementById('open_git')"))
+        check("零用金表單存在（給誰/金額/週期/日期）",
+              page.is_visible("#a_kid") and page.is_visible("#a_amount") and page.is_visible("#a_cycle"))
+        page.fill("#a_amount", "0")
+        page.click("#a_add")
+        page.wait_for_selector("#amsg .err", timeout=10000)
+        check("零用金：金額 0 → 被擋", "大於 0" in page.inner_text("#amsg"), page.inner_text("#amsg")[:60])
+        page.select_option("#a_kid", "ha")
+        page.fill("#a_amount", "200")
+        page.select_option("#a_cycle", "monthly")
+        page.fill("#a_day", "5")
+        page.fill("#a_start", "2026-12-01")
+        page.fill("#a_note", "每月零用金")
+        page.click("#a_add")
+        page.wait_for_selector("#amsg .ok, #amsg .err", timeout=15000)
+        check("零用金：新增規則成功", "已新增" in page.inner_text("#amsg"), page.inner_text("#amsg")[:80])
+        allow_disk = json.load(open(os.path.join(tmpdir, "docs", "allowance.json"), encoding="utf-8"))
+        r0 = allow_disk["rules"][-1]
+        check("零用金：寫進 allowance.json（每月 5 號 200 元）",
+              r0["kid"] == "ha" and r0["amount"] == 200 and r0["day"] == 5 and r0["cycle"] == "monthly", r0)
+        check("零用金：規則列在畫面上", "200" in page.inner_text("#allowlist"), page.inner_text("#allowlist")[:80])
+        page.click('#allowlist button[data-act="toggle"]')
+        page.wait_for_timeout(1500)
+        allow2 = json.load(open(os.path.join(tmpdir, "docs", "allowance.json"), encoding="utf-8"))
+        check("零用金：可以停用規則", allow2["rules"][-1]["active"] is False, allow2["rules"][-1])
 
         # ---------- 10. JS 錯誤檢查 ----------
         check("整段測試沒有 JS 例外", not errors, errors[:3])

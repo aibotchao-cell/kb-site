@@ -17,7 +17,8 @@ const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/config.json'), 'utf
 const TOKEN_FILE = process.env.KB_GOOGLE_TOKEN ||
   path.join(os.homedir(), 'Documents/Hermes_agent/hermes/profiles/albert/google_token.json');
 const RAW = `https://raw.githubusercontent.com/${cfg.repo}/${cfg.branch}/docs`;
-const TABS = ['總覽', '存款', '利息', '投資買賣', '配息'];
+const TABS = ['總覽', '存款', '利息', '投資買賣', '配息'];   // 每日快照（clear + 覆寫）
+const LEDGER = '異動紀錄';                                  // 只增不改的帳本（append-only）
 const DRY = process.argv.includes('--dry-run');
 
 /* ---------- Google OAuth ---------- */
@@ -49,6 +50,16 @@ async function collect() {
     out.kids.push({ kid, name, r, events: ev.events });
   }
   return out;
+}
+
+function ledgerRows({ kids }) {
+  const rows = [];
+  for (const { name, r } of kids) {
+    for (const e of r.ledger) {
+      rows.push([name, e.date, e.type, e.amount, e.label + (e.detail ? ' ' + e.detail : ''), e.id || '']);
+    }
+  }
+  return rows;
 }
 
 function buildRows({ asOf, kids }) {
@@ -126,6 +137,8 @@ async function main() {
     return;
   }
   const base = `https://sheets.googleapis.com/v4/spreadsheets/${cfg.sheet_id}`;
+
+  // ---- 快照分頁（可覆寫）----
   const ranges = TABS.map((t) => `'${t}'!A1:Z2000`);
   await sheets(at, 'POST', base + '/values:batchClear', { ranges });
   const res = await sheets(at, 'POST', base + '/values:batchUpdate', {
@@ -133,7 +146,24 @@ async function main() {
     data: TABS.map((t) => ({ range: `'${t}'!A1`, values: tabs[t] })),
   });
   const n = TABS.reduce((s, t) => s + tabs[t].length - 1, 0);
-  console.log(`📊 Sheet 已同步 ${n} 列（${TABS.join(' / ')}），資料日 ${data.asOf}`);
+
+  // ---- 異動紀錄（append-only：只增不改，網站上的資料被刪也留著）----
+  const meta = await sheets(at, 'GET', base + '?fields=sheets.properties.title');
+  if (!meta.sheets.some((s) => s.properties.title === LEDGER)) {
+    await sheets(at, 'POST', base + ':batchUpdate',
+      { requests: [{ addSheet: { properties: { title: LEDGER } } }] });
+    await sheets(at, 'POST', base + `/values/'${LEDGER}'!A1:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+      { values: [['小孩', '日期', '類型', '金額', '說明', '事件ID']] });
+  }
+  const existing = await sheets(at, 'GET', base + `/values/'${LEDGER}'!A1:F100000`);
+  const seen = new Set((existing.values || []).slice(1).map((r) => `${r[0]}|${r[5]}`));
+  const fresh = ledgerRows(data).filter((r) => !seen.has(`${r[0]}|${r[5]}`));
+  if (fresh.length) {
+    await sheets(at, 'POST', base + `/values/'${LEDGER}'!A1:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+      { values: fresh });
+  }
+
+  console.log(`📊 Sheet 已同步 ${n} 列快照（${TABS.join(' / ')}），${LEDGER} 新增 ${fresh.length} 列，資料日 ${data.asOf}`);
   if (res.totalUpdatedCells) console.log(`   ${res.totalUpdatedCells} 個儲存格`);
 }
 
