@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""端對端測試（Playwright）
+- 在本機起一個 http server 服務 docs 的「複本」，所有 GitHub API 呼叫用 stateful mock 攔截
+  → 可以在不污染真帳的情況下完整測試家長寫入流程
+- 另外對「線上的 GitHub Pages」做煙霧測試、對「真的 GitHub API」做寫入探針（PUT+DELETE）
+
+用法: python tests/e2e.py [--headed]
+"""
+import base64
+import json
+import os
+import re
+import shutil
+import sys
+import threading
+import http.server
+import socketserver
+import tempfile
+import urllib.request
+
+from playwright.sync_api import sync_playwright
+
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DOCS = os.path.join(BASE, "docs")
+cfg = json.load(open(os.path.join(DOCS, "config.json"), encoding="utf-8"))
+PIN = re.search(r"PIN=(\d+)", open(os.path.join(BASE, ".kbank_pin.txt"), encoding="utf-8").read()).group(1)
+TOK = open(os.path.expanduser("~/.github_token"), encoding="utf-8").read().strip()
+
+HA = cfg["links"]["ha"]
+TU = cfg["links"]["tu"]
+PA = cfg["links"]["parent"]
+LIVE = "https://aibotchao-cell.github.io/kb-site/"
+
+results = []
+
+
+def check(name, cond, detail=""):
+    results.append((name, bool(cond), detail))
+    print(("PASS  " if cond else "FAIL  ") + name + (("  << " + str(detail)) if (detail and not cond) else ""))
+    return bool(cond)
+
+
+# ---------- 本機 server（服務 docs 複本）----------
+tmpdir = tempfile.mkdtemp(prefix="kbank_e2e_")
+work = os.path.join(tmpdir, "docs")
+shutil.copytree(DOCS, work)
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a, **kw):
+        super().__init__(*a, directory=work, **kw)
+
+    def log_message(self, *a):
+        pass
+
+
+srv = socketserver.TCPServer(("127.0.0.1", 0), Quiet)
+port = srv.server_address[1]
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+LOCAL = f"http://127.0.0.1:{port}"
+
+
+# ---------- GitHub API mock（stateful，寫回本機複本）----------
+def make_mock(page):
+    state = {"puts": []}
+
+    def handler(route):
+        req = route.request
+        url = req.url
+        m = re.search(r"/contents/(docs/data/(?:ha|tu)/[^/]+/events\.json)", url)
+        if not m:
+            return route.fulfill(status=404, body='{"message":"not found"}')
+        rel = m.group(1)
+        full = os.path.join(tmpdir, rel.replace("/", os.sep))
+        if req.method == "GET":
+            content = open(full, encoding="utf-8").read()
+            route.fulfill(status=200, content_type="application/json", body=json.dumps(
+                {"sha": "mock-sha", "content": base64.b64encode(content.encode()).decode()}))
+            return
+        if req.method == "PUT":
+            body = json.loads(req.post_data)
+            state["puts"].append({"rel": rel, "body": body})
+            new = base64.b64decode(body["content"]).decode("utf-8")
+            open(full, "w", encoding="utf-8").write(new)
+            route.fulfill(status=200, content_type="application/json",
+                          body='{"content":{"sha":"mock-sha2"},"commit":{"sha":"c2"}}')
+            return
+        route.fulfill(status=405, body="{}")
+
+    page.route("https://api.github.com/**", handler)
+    return state
+
+
+def kid_text(page, url):
+    page.goto(url, wait_until="networkidle")
+    page.wait_for_selector("#total")
+    page.wait_for_function("document.getElementById('total').textContent !== '—'", timeout=15000)
+    return page.evaluate("""() => ({
+        total: document.getElementById('total').textContent,
+        cash: document.getElementById('cash').textContent,
+        mv: document.getElementById('mv').textContent,
+        nextd: document.getElementById('nextd').textContent,
+        nexta: document.getElementById('nexta').textContent,
+        nextn: document.getElementById('nextn').textContent,
+        invest: document.getElementById('invest').innerText,
+        ledger: document.getElementById('ledger').innerText,
+        rows: document.querySelectorAll('#ledger .row').length,
+        body: document.body.innerHTML,
+    })""")
+
+
+def main():
+    headed = "--headed" in sys.argv
+    with sync_playwright() as pw:
+        br = pw.chromium.launch(headless=not headed)
+        ctx = br.new_context(viewport={"width": 390, "height": 844}, locale="zh-TW")
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        mock = make_mock(page)
+
+        # ---------- 1. 哥哥（哈）小孩頁 ----------
+        ha = kid_text(page, f"{LOCAL}/data/ha/{HA}/index.html")
+        check("哈：總資產 = 696", ha["total"] == "696", ha["total"])
+        check("哈：現金 = 696", ha["cash"] == "696", ha["cash"])
+        check("哈：還沒有投資", "還沒有投資" in ha["invest"], ha["invest"][:60])
+        check("哈：下次結息 2027-10-09", ha["nextd"] == "2027-10-09", ha["nextd"])
+        check("哈：下次結息 +11.60", "11.60" in ha["nexta"], ha["nexta"])
+        check("哈：明細 15 列（3 存入 + 9 利息 + 3 到期進位）", ha["rows"] == 15, ha["rows"])
+        check("哈：明細看得到「到期進位」", "到期進位" in ha["ledger"], ha["ledger"][:80])
+
+        # ---------- 2. 弟弟（吐）小孩頁 ----------
+        tu = kid_text(page, f"{LOCAL}/data/tu/{TU}/index.html")
+        check("吐：總資產 = 2,321", tu["total"] == "2,321", tu["total"])
+        check("吐：下次結息 2027-04-18 +110.25", tu["nextd"] == "2027-04-18" and "110.25" in tu["nexta"],
+              f'{tu["nextd"]} / {tu["nexta"]}')
+        check("吐：明細 7 列（2 存入 + 4 利息 + 1 到期進位）", tu["rows"] == 7, tu["rows"])
+
+        # ---------- 3. 小孩頁不得看到兄弟 ----------
+        check("哈頁不引用弟弟的連結", TU not in ha["body"] and "品安" not in ha["body"], "leak")
+        check("吐頁不引用哥哥的連結", HA not in tu["body"] and "品衡" not in tu["body"], "leak")
+
+        # ---------- 4. 家長頁：密碼 ----------
+        page.goto(f"{LOCAL}/data/parent/{PA}/index.html", wait_until="networkidle")
+        check("家長頁未解鎖時看不到表單", page.is_hidden("#app") and page.is_visible("#gate"))
+        page.fill("#pin", "000000")
+        page.click("#pinbtn")
+        page.wait_for_timeout(600)
+        check("密碼錯誤 → 顯示錯誤、仍鎖住",
+              page.is_visible("#pinerr") and page.is_hidden("#app"), page.inner_text("#pinerr"))
+        page.fill("#pin", PIN)
+        page.click("#pinbtn")
+        page.wait_for_selector("#app:not(.hide)")
+        page.wait_for_timeout(1200)
+        summ = page.inner_text("#summary")
+        check("正確密碼 → 進入家長區", page.is_visible("#app"))
+        check("家長總覽：哈 696 / 吐 2,321 / 合計 3,017",
+              "696" in summ and "2,321" in summ and "3,017" in summ, summ[:150])
+        # 設定寫入憑證（模擬使用者在手機上貼上 token）
+        page.fill("#pat", TOK)
+        page.click("#savepat")
+        page.wait_for_timeout(300)
+        check("token 存進瀏覽器 localStorage",
+              page.evaluate("localStorage.getItem('kb_pat')") == TOK)
+
+        # ---------- 5. 存入 100 ----------
+        page.select_option("#kid", "ha")
+        page.click('#tabs button[data-t="deposit"]')
+        page.fill("#f_amount", "100")
+        page.fill("#f_note", "E2E 存入測試")
+        page.click("#submit")
+        page.wait_for_selector("#msg .ok, #msg .err", timeout=15000)
+        msg = page.inner_text("#msg")
+        ok1 = "已寫入" in msg
+        check("存入 100 → 寫入成功", ok1, msg[:120])
+        puts = mock["puts"]
+        ev = json.loads(json.dumps(puts[-1]["body"])) if puts else {}
+        payload = json.loads(base64.b64decode(puts[-1]["body"]["content"]).decode()) if puts else {}
+        last = payload.get("events", [])[-1] if payload else {}
+        check("寫入內容是 deposit 且金額 100 / 利率 5%",
+              last.get("type") == "deposit" and last.get("amount") == 100 and last.get("rate") == 0.05, last)
+        check("commit message 有 kbank 前綴", str(puts[-1]["body"]["message"]).startswith("kbank:"),
+              puts[-1]["body"]["message"] if puts else "")
+        ha2 = kid_text(page, f"{LOCAL}/data/ha/{HA}/index.html")
+        check("哈頁刷新後總資產 = 796", ha2["total"] == "796", ha2["total"])
+
+        # ---------- 6. 取出超過餘額 → 擋下 ----------
+        page.goto(f"{LOCAL}/data/parent/{PA}/index.html", wait_until="networkidle")
+        page.click("#pinbtn") if page.is_visible("#pin") else None
+        page.wait_for_selector("#app:not(.hide)")
+        page.wait_for_timeout(800)
+        nputs = len(mock["puts"])
+        page.select_option("#kid", "ha")
+        page.click('#tabs button[data-t="withdraw"]')
+        page.fill("#w_amount", "99999")
+        page.click("#submit")
+        page.wait_for_selector("#msg .err", timeout=10000)
+        check("取出超過現金 → 被擋、且沒有送出寫入",
+              "現金只有" in page.inner_text("#msg") and len(mock["puts"]) == nputs,
+              page.inner_text("#msg")[:80])
+
+        # ---------- 7. 買進 600 元 0050 ----------
+        page.goto(f"{LOCAL}/data/parent/{PA}/index.html", wait_until="networkidle")
+        page.wait_for_selector("#app:not(.hide)")
+        page.wait_for_timeout(800)
+        page.select_option("#kid", "ha")
+        page.click('#tabs button[data-t="buy"]')
+        page.select_option("#b_ticker", "0050")
+        page.fill("#b_amount", "600")
+        page.click("#submit")
+        page.wait_for_selector("#msg .ok, #msg .err", timeout=15000)
+        check("買進 600 元 → 成功", "已寫入" in page.inner_text("#msg"), page.inner_text("#msg")[:100])
+        payload = json.loads(base64.b64decode(mock["puts"][-1]["body"]["content"]).decode())
+        buy = payload["events"][-1]
+        check("買進事件：股數 = 6.5573（600 ÷ 91.5 前一日收盤）", buy.get("shares") == 6.5573, buy)
+        check("買進事件：price_date 是前一個交易日 2026-12-30", buy.get("price_date") == "2026-12-30", buy)
+        ha3 = kid_text(page, f"{LOCAL}/data/ha/{HA}/index.html")
+        check("哈頁：現金剩 196、投資市值 ~596", ha3["cash"] == "196", ha3["cash"])
+        check("哈頁：明細出現「買進 0050」", "買進 0050" in ha3["ledger"], ha3["ledger"][:120])
+        check("哈頁：投資區顯示股數", "6.5573" in ha3["invest"], ha3["invest"][:120])
+
+        # ---------- 8. 賣超過持股 → 擋下 ----------
+        page.goto(f"{LOCAL}/data/parent/{PA}/index.html", wait_until="networkidle")
+        page.wait_for_selector("#app:not(.hide)")
+        page.wait_for_timeout(800)
+        page.select_option("#kid", "ha")
+        page.click('#tabs button[data-t="sell"]')
+        page.select_option("#s_ticker", "0050")
+        page.fill("#s_shares", "100")
+        nputs = len(mock["puts"])
+        page.click("#submit")
+        page.wait_for_selector("#msg .err", timeout=10000)
+        check("賣超過持股 → 被擋、沒有送出寫入",
+              "持股不足" in page.inner_text("#msg") and len(mock["puts"]) == nputs,
+              page.inner_text("#msg")[:80])
+
+        # ---------- 9. 賣出全部 ----------
+        page.fill("#s_shares", "6.5573")
+        page.click("#submit")
+        page.wait_for_selector("#msg .ok, #msg .err", timeout=15000)
+        check("賣出 6.5573 股 → 成功", "已寫入" in page.inner_text("#msg"), page.inner_text("#msg")[:100])
+        ha4 = kid_text(page, f"{LOCAL}/data/ha/{HA}/index.html")
+        check("哈頁：賣出後投資區回到「還沒有投資」", "還沒有投資" in ha4["invest"], ha4["invest"][:60])
+        # 買賣同日都用前一日收盤 91.5 → 賣回 599（floor(6.5573×91.5)），現金 196+599 = 795
+        check("哈頁：現金回到 795（賣回 599）", int(ha4["cash"].replace(",", "")) == 795, ha4["cash"])
+
+        # ---------- 10. JS 錯誤檢查 ----------
+        check("整段測試沒有 JS 例外", not errors, errors[:3])
+
+        # ---------- 11. 線上煙霧測試 ----------
+        p2 = ctx.new_page()
+        p2.goto(LIVE + f"data/ha/{HA}/index.html", wait_until="networkidle")
+        p2.wait_for_function("document.getElementById('total').textContent !== '—'", timeout=20000)
+        check("線上（GitHub Pages）哈頁 = 696", p2.inner_text("#total") == "696", p2.inner_text("#total"))
+        p2.goto(LIVE + f"data/tu/{TU}/index.html", wait_until="networkidle")
+        p2.wait_for_function("document.getElementById('total').textContent !== '—'", timeout=20000)
+        check("線上（GitHub Pages）吐頁 = 2,321", p2.inner_text("#total") == "2,321", p2.inner_text("#total"))
+        r = urllib.request.urlopen(urllib.request.Request(LIVE + "robots.txt"), timeout=20)
+        check("線上 robots.txt 擋爬蟲", "Disallow: /" in r.read().decode())
+        br.close()
+
+        # ---------- 12. 真 GitHub 寫入探針（PUT + DELETE）----------
+        api = "https://api.github.com/repos/aibotchao-cell/kb-site/contents/docs/_e2e_probe.txt"
+        hdr = {"Authorization": "token " + TOK, "Accept": "application/vnd.github+json",
+               "Content-Type": "application/json"}
+        body = json.dumps({"message": "kbank: e2e probe", "content": base64.b64encode(b"probe").decode()}).encode()
+        req = urllib.request.Request(api, data=body, headers=hdr, method="PUT")
+        try:
+            resp = json.load(urllib.request.urlopen(req, timeout=30))
+            sha = resp["content"]["sha"]
+            check("真 GitHub API：寫入檔案成功（token 有寫權限）", True)
+            d = json.dumps({"message": "kbank: e2e probe cleanup", "sha": sha}).encode()
+            urllib.request.urlopen(urllib.request.Request(api, data=d, headers=hdr, method="DELETE"), timeout=30)
+            check("真 GitHub API：刪除探針檔成功", True)
+        except Exception as e:
+            check("真 GitHub API：寫入探針", False, repr(e))
+
+    # 總結
+    ok = sum(1 for _, c, _ in results if c)
+    print(f"\n===== {ok}/{len(results)} PASS =====")
+    for n, c, d in results:
+        if not c:
+            print("FAILED:", n, d)
+    srv.shutdown()
+    shutil.rmtree(tmpdir, ignore_errors=True)
+    sys.exit(0 if ok == len(results) else 1)
+
+
+if __name__ == "__main__":
+    main()

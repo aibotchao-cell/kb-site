@@ -125,6 +125,7 @@ export function simulate(events, opt = {}) {
 
   const cashRows = [];
   for (const d of deposits) {
+    if (d.date > asOf) continue; // 未來日期的存款不要先算進來
     cashRows.push({ date: d.date, type: 'deposit', id: d.id, amount: d.amount, label: '存入', detail: d.note || '' });
   }
 
@@ -161,7 +162,7 @@ export function simulate(events, opt = {}) {
       if (e.type === 'withdraw') {
         let need = Math.abs(Number(e.amount));
         const want = need;
-        const open = deposits.filter((x) => !x.closed && x.balance > 0).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+        const open = deposits.filter((x) => !x.closed && x.balance > 0 && x.date <= e.date).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
         let taken = 0;
         for (const d of open) {
           if (need <= 0) break;
@@ -197,6 +198,7 @@ export function simulate(events, opt = {}) {
         label: { withdraw: '提出', buy: `買進 ${e.ticker || ''}`, sell: `賣出 ${e.ticker || ''}`, dividend: `配息 ${e.ticker || ''}`, adjust: '調整' }[e.type],
         detail: e.note || (e.type === 'buy' ? `${e.shares} 股 @ ${e.price_used}` : e.type === 'sell' ? `${e.shares} 股 @ ${e.price_used}` : ''),
         ticker: e.ticker, shares: e.shares, price: e.price_used,
+        priceDate: e.price_date, realized: e._realized,
       });
     }
   }
@@ -209,6 +211,7 @@ export function simulate(events, opt = {}) {
   const invest = [];
   let marketValue = 0;
   for (const [t, h] of Object.entries(holdings)) {
+    if (h.shares <= 0.00001) continue; // 賣光就不列（避免「0 股」空殼）
     const p = prices[t] || {};
     const px = Number(p.close || 0);
     const mv = round2(h.shares * px);
@@ -248,7 +251,7 @@ export function simulate(events, opt = {}) {
     }, 0)
   );
 
-  const principal = round2(deposits.reduce((s, d) => s + Math.max(0, d.balance), 0));
+  const principal = round2(deposits.filter((d) => d.date <= asOf).reduce((s, d) => s + Math.max(0, d.balance), 0));
 
   return {
     asOf,

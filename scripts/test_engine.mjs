@@ -137,7 +137,7 @@ test('賣出：記已實現損益，持股歸零', () => {
   ];
   const r = simulate(ev, { asOf: '2027-02-01', prices: P });
   assert.equal(r.cash, 2236);          // 2100 - 1000 + 1136
-  assert.equal(r.invest[0].shares, 0);
+  assert.equal(r.invest.length, 0);    // 賣光後不再列出空殼持股
   assert.equal(r.realized, 136);
 });
 
@@ -149,6 +149,26 @@ test('配息：per_unit × 除息時持股 → 現金', () => {
   ];
   const r = simulate(ev, { asOf: '2026-10-22', prices: P });
   assert.equal(r.cash, 100 + 34);
+});
+
+test('未來日期的存款不會先出現在餘額裡', () => {
+  const ev = [
+    { id: 'past', type: 'deposit', date: '2026-01-01', amount: 500 },
+    { id: 'future', type: 'deposit', date: '2026-12-01', amount: 1200 },
+  ];
+  assert.equal(simulate(ev, { asOf: '2026-06-01' }).cash, 500);
+  assert.equal(simulate(ev, { asOf: '2026-06-01' }).principal, 500);
+  assert.equal(simulate(ev, { asOf: '2026-12-01' }).cash, 1700);
+});
+test('提領不能扣到「還沒存進來」的存款', () => {
+  const ev = [
+    { id: 'past', type: 'deposit', date: '2026-01-01', amount: 500 },
+    { id: 'future', type: 'deposit', date: '2026-12-01', amount: 1200 },
+    { id: 'w', type: 'withdraw', date: '2026-06-01', amount: 600 },
+  ];
+  const r = simulate(ev, { asOf: '2026-06-01' });
+  assert.equal(r.cash, 0);                      // 只領得到 500
+  assert.ok(r.warnings.some((x) => x.includes('超出')));
 });
 
 /* ===== 5. 下單驗算（不可透支） ===== */

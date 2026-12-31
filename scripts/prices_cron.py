@@ -58,8 +58,8 @@ def yahoo(stock):
 
 def push(msg):
     tok = open(os.path.expanduser("~/.github_token"), encoding="utf-8").read().strip()
-    auth = subprocess.run(["git", "config", "--get", "remote.origin.url"], cwd=BASE,
-                          capture_output=True, text=True).stdout.strip()
+    auth = "https://github.com/aibotchao-cell/kb-site.git"
+    subprocess.run(["git", "pull", "--rebase", "--no-edit", "origin", "main"], cwd=BASE, capture_output=True)
     subprocess.run(["git", "add", "docs/prices.json"], cwd=BASE, check=True)
     subprocess.run(["git", "-c", "user.name=AiBot Chao", "-c", "user.email=aibot.chao@gmail.com",
                     "commit", "-m", msg], cwd=BASE, check=False, capture_output=True)
