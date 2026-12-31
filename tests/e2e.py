@@ -89,7 +89,7 @@ LOCAL = f"http://127.0.0.1:{port}"
 
 # ---------- GitHub API mock（stateful，寫回本機複本）----------
 def make_mock(page):
-    state = {"puts": []}
+    state = {"puts": [], "conflict_once": set()}
 
     def handler(route):
         req = route.request
@@ -105,6 +105,11 @@ def make_mock(page):
                 {"sha": "mock-sha", "content": base64.b64encode(content.encode()).decode()}))
             return
         if req.method == "PUT":
+            if rel in state["conflict_once"]:
+                state["conflict_once"].discard(rel)
+                route.fulfill(status=409, content_type="application/json",
+                              body='{"message":"%s does not match <sha>"}' % rel)
+                return
             body = json.loads(req.post_data)
             state["puts"].append({"rel": rel, "body": body})
             new = base64.b64decode(body["content"]).decode("utf-8")
@@ -272,6 +277,20 @@ def main():
         check("哈頁：賣出後投資區回到「還沒有投資」", "還沒有投資" in ha4["invest"], ha4["invest"][:60])
         # 買賣同日都用前一日收盤 91.5 → 賣回 599（floor(6.5573×91.5)），現金 196+599 = 795
         check("哈頁：現金回到 795（賣回 599）", int(ha4["cash"].replace(",", "")) == 795, ha4["cash"])
+
+        # ---------- 5b. 同時有人寫入（409）→ 自動重抓 sha 再送 ----------
+        page.goto(f"{LOCAL}/data/parent/{PA}/index.html", wait_until="networkidle")
+        page.wait_for_selector("#app:not(.hide)")
+        page.wait_for_timeout(800)
+        page.select_option("#kid", "ha")
+        page.click('#tabs button[data-t="deposit"]')
+        page.fill("#f_amount", "50")
+        page.fill("#f_note", "409 重試測試")
+        mock["conflict_once"].add(f"docs/data/ha/{HA}/events.json")
+        page.click("#submit")
+        page.wait_for_selector("#msg .ok, #msg .err", timeout=20000)
+        check("被別人搶先寫入（409）→ 自動重試成功",
+              "已寫入" in page.inner_text("#msg"), page.inner_text("#msg")[:120])
 
         # ---------- 9b. 小孩自己下單（弟弟頁，不影響上面的家長測試） ----------
         page.goto(f"{LOCAL}/data/tu/{TU}/index.html", wait_until="networkidle")

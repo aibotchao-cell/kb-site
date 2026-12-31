@@ -178,17 +178,26 @@ const b64u = (str) => {
 
 async function commitOrder(payload, msg){
   const pat = localStorage.getItem('kb_pat');
-  if (!pat) throw new Error('第一次下單要先在下面「第一次用要先貼一次 token」貼上 GitHub token');
+  if (!pat) throw new Error('第一次下單要先在下面「🔑 下單前要先貼一次 token」貼上 GitHub token');
   const api = S.apiBase + '/repos/' + S.repo + '/contents/' + S.apiPath;
-  const cur = await fetch(api + '?ref=' + S.branch, { headers: { Authorization: 'token ' + pat } });
-  if (!cur.ok) throw new Error('讀取失敗 ' + cur.status);
-  const j = await cur.json();
-  const put = await fetch(api, {
-    method: 'PUT',
-    headers: { Authorization: 'token ' + pat, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message: msg, content: b64u(JSON.stringify(payload, null, 2)), sha: j.sha, branch: S.branch })
-  });
-  if (!put.ok) { const t = await put.text(); throw new Error('下單失敗 ' + put.status + ' ' + t.slice(0, 120)); }
+  let last = '';
+  // 最多試 3 次：若別人同時寫入（409 = sha 對不上）就重新抓最新版本再送
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const cur = await fetch(api + '?ref=' + S.branch + '&t=' + Date.now(),
+      { headers: { Authorization: 'token ' + pat }, cache: 'no-store' });
+    if (!cur.ok) throw new Error('讀取失敗 ' + cur.status);
+    const j = await cur.json();
+    const put = await fetch(api, {
+      method: 'PUT',
+      headers: { Authorization: 'token ' + pat, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: msg, content: b64u(JSON.stringify(payload, null, 2)), sha: j.sha, branch: S.branch })
+    });
+    if (put.ok) return;
+    last = put.status + ' ' + (await put.text()).slice(0, 120);
+    if (put.status !== 409 && put.status !== 422) break;
+    await new Promise(r => setTimeout(r, 700));
+  }
+  throw new Error('下單失敗（' + last + '）');
 }
 
 $('otabs').addEventListener('click', e => { if (e.target.dataset.t) setOtype(e.target.dataset.t); });
