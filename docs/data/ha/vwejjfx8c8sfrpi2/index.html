@@ -66,7 +66,13 @@
 </div>
 
 <h2>每一筆錢</h2>
-<div class="card" id="ledger"></div>
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px">
+    <div class="muted" id="ledgerinfo"></div>
+    <select id="yrf" style="width:auto;margin:0;padding:8px 10px;font-size:13px"></select>
+  </div>
+  <div id="ledger"></div>
+</div>
 
 <div class="foot">
   錢放在爸爸這裡，每年 5% 利息，滿一年才給一次。<br>
@@ -127,23 +133,49 @@ async function refresh(){
       </div>`).join('');
   }
 
-  // 明細（含累計餘額）
+  // 明細（含累計餘額）— 預設只顯示最近 10 筆，可切年份/全部
   let run = 0;
-  const rows = r.ledger.map(x=>{
+  state.rows = r.ledger.map(x=>{
     run += x.amount;
-    const sign = x.amount>=0?'+':'';
-    return `<div class="row">
-      <div class="l"><div class="t">${x.label}${x.detail?' <span class="s">'+x.detail+'</span>':''}</div>
-        <div class="s">${x.date}</div></div>
-      <div class="a tag-${x.type}">${sign}${ntd(x.amount, 2)}
-        <span class="bal">餘額 ${ntd(run, 2)}</span></div>
-    </div>`;
-  }).reverse().join('');
-  $('ledger').innerHTML = rows || '<div class="muted">還沒有紀錄</div>';
+    return { date: x.date, year: String(x.date).slice(0,4), amount: x.amount,
+             html: '<div class="row">' +
+               '<div class="l"><div class="t">' + x.label + (x.detail ? ' <span class="s">' + x.detail + '</span>' : '') + '</div>' +
+                 '<div class="s">' + x.date + '</div></div>' +
+               '<div class="a tag-' + x.type + '">' + (x.amount >= 0 ? '+' : '') + ntd(x.amount, 2) +
+                 '<span class="bal">餘額 ' + ntd(run, 2) + '</span></div>' +
+             '</div>' };
+  }).reverse();
+  buildYearOptions();
+  renderLedger();
   $('footprice').textContent = px.updated ? ('股價資料日期 ' + px.updated) : '（尚無股價資料）';
   if (r.warnings.length) console.warn(r.warnings);
   renderOrder();
 }
+
+/* ---------- 明細篩選（最近 10 筆 / 年份 / 全部） ---------- */
+function renderLedger(){
+  const all = state.rows || [];
+  const yr = $('yrf').value || 'recent';
+  let rows = all;
+  if (yr === 'recent') rows = all.slice(0, 10);
+  else if (yr !== 'all') rows = all.filter(r => r.year === yr);
+  $('ledger').innerHTML = rows.length ? rows.map(r => r.html).join('')
+    : '<div class="muted">這個範圍沒有紀錄</div>';
+  $('ledgerinfo').textContent = '顯示 ' + rows.length + ' / ' + all.length + ' 筆';
+}
+
+function buildYearOptions(){
+  const years = [...new Set((state.rows || []).map(r => r.year))].sort().reverse();
+  const sel = $('yrf');
+  const cur = sel.value || 'recent';
+  sel.innerHTML = '<option value="recent">最近 10 筆</option>' +
+    years.map(y => '<option value="' + y + '">' + y + ' 年</option>').join('') +
+    '<option value="all">全部</option>';
+  sel.value = cur;
+  if (!sel.value) sel.value = 'recent';
+}
+
+$('yrf').addEventListener('change', renderLedger);
 
 /* ---------- 投資下單（小孩自己買賣） ---------- */
 const heldOf = () => {

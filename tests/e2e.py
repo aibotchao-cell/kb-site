@@ -137,6 +137,7 @@ def kid_text(page, url):
         invest: document.getElementById('invest').innerText,
         ledger: document.getElementById('ledger').innerText,
         rows: document.querySelectorAll('#ledger .row').length,
+        info: document.getElementById('ledgerinfo').textContent,
         body: document.body.innerHTML,
     })""")
 
@@ -160,8 +161,23 @@ def main():
               page.inner_text("#updated").startswith("資料更新"), page.inner_text("#updated"))
         check("哈：下次結息 2027-10-09", ha["nextd"] == "2027-10-09", ha["nextd"])
         check("哈：下次結息 +11.60", "11.60" in ha["nexta"], ha["nexta"])
-        check("哈：明細 15 列（3 存入 + 9 利息 + 3 到期進位）", ha["rows"] == 15, ha["rows"])
+        check("哈：明細預設只顯示最近 10 筆", ha["rows"] == 10, ha["rows"])
+        check("哈：明細上方寫「顯示 10 / 15 筆」", "10 / 15" in ha["info"], ha["info"])
         check("哈：明細看得到「到期進位」", "到期進位" in ha["ledger"], ha["ledger"][:80])
+        # 年份下拉
+        opts = page.evaluate("() => [...document.getElementById('yrf').options].map(o => o.value)")
+        check("哈：明細有「最近10筆／年份／全部」選單",
+              opts[0] == "recent" and "2026" in opts and "2024" in opts and opts[-1] == "all", opts)
+        page.select_option("#yrf", "2024")
+        page.wait_for_timeout(300)
+        n2024 = page.evaluate("() => document.querySelectorAll('#ledger .row').length")
+        check("哈：選 2024 年 → 只剩該年 3 筆", n2024 == 3, n2024)
+        page.select_option("#yrf", "all")
+        page.wait_for_timeout(300)
+        nall = page.evaluate("() => document.querySelectorAll('#ledger .row').length")
+        check("哈：選全部 → 15 筆", nall == 15, nall)
+        page.select_option("#yrf", "recent")
+        page.wait_for_timeout(300)
         check("哈：右上角大頭貼有載入（圖片檔案存在且顯示）",
               page.evaluate("() => { const i=document.querySelector('img.avatar'); return !!(i && i.naturalWidth>0 && i.getBoundingClientRect().right > innerWidth*0.6); }"))
 
