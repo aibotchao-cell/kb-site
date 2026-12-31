@@ -277,7 +277,8 @@ function parentPage() {
     dataBase: '../../',          // 相對 docs/data/parent/<seg>/
     pricesUrl: '../../../prices.json',
     apiBase: 'https://api.github.com',
-    siteBase: '../../../data/',
+    cfgUrl: '../../../config.json',
+    cfgPath: 'docs/config.json',
   };
   return `<!doctype html><html lang="zh-Hant"><head>${META}
 <title>家長區</title>
@@ -342,6 +343,17 @@ function parentPage() {
     <div id="msg"></div>
   </div>
 
+  <h2>更改密碼</h2>
+  <div class="card">
+    <div class="muted">6 位數字。改完立刻生效，三條連結都不受影響。</div>
+    <label>新密碼（6 位數字）</label>
+    <input id="np1" type="password" inputmode="numeric" maxlength="6" placeholder="••••••">
+    <label>再輸入一次</label>
+    <input id="np2" type="password" inputmode="numeric" maxlength="6" placeholder="••••••">
+    <button id="pinchange">更改密碼</button>
+    <div id="pinmsg"></div>
+  </div>
+
   <h2>寫入憑證</h2>
   <div class="card">
     <div class="muted">你的 GitHub token 只存在這支手機的瀏覽器，不會上傳。</div>
@@ -359,7 +371,7 @@ function parentPage() {
 import { simulate, ntd, fmtDate, validateBuy, validateSell } from '../../../assets/engine.js';
 const S = ${JSON.stringify(s)};
 const $ = (id)=>document.getElementById(id);
-const state = { prices:{}, data:{}, type:'deposit' };
+const state = { prices:{}, data:{}, type:'deposit', cfg:null };
 
 function todayStr(){ const d=new Date(); const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); }
 const b64 = (str)=>{ const b=new TextEncoder().encode(str); let s=''; b.forEach(x=>s+=String.fromCharCode(x)); return btoa(s); };
@@ -372,7 +384,12 @@ async function sha256hex(s){
 $('pinbtn').onclick = async ()=>{
   const v = $('pin').value.trim();
   if (v.length !== 6) { showPinErr('要 6 位數字'); return; }
-  if (await sha256hex(v) === S.pinSha) {
+  // 每次開門都先抓一次遠端 config，家長改過密碼立刻生效（不會被寫死在頁面裡的舊 hash 卡住）
+  if (!state.cfg) {
+    try { state.cfg = await fetch(S.cfgUrl + '?t=' + Date.now()).then(r => r.json()); } catch (e) { /* 離線就用頁面內建的 */ }
+  }
+  const sha = (state.cfg && state.cfg.parent_pin_sha256) || S.pinSha;
+  if (await sha256hex(v) === sha) {
     sessionStorage.setItem('kb_unlocked','1'); unlock();
   } else showPinErr('密碼不對');
 };
@@ -450,6 +467,7 @@ function setType(t){
 [...$('tabs').children].forEach(b=>b.onclick=()=>setType(b.dataset.t));
 
 function boot(){
+  fetch(S.cfgUrl + '?t=' + Date.now()).then(r => r.json()).then(c => { state.cfg = c; }).catch(() => {});
   $('kid').innerHTML = S.kids.map(k=>\`<option value="\${k.kid}">\${k.name}</option>\`).join('');
   $('b_ticker').innerHTML = S.tickers.map(t=>\`<option value="\${t}">\${t}</option>\`).join('');
   $('s_ticker').innerHTML = S.tickers.map(t=>\`<option value="\${t}">\${t}</option>\`).join('');
@@ -481,6 +499,45 @@ async function commitEvents(kid, payload, msg){
   if (!put.ok) { const t = await put.text(); throw new Error('寫入失敗 ' + put.status + ' ' + t.slice(0,120)); }
   return true;
 }
+
+/* ---- 通用：commit 任一檔案 ---- */
+async function commitFile(relPath, obj, msg){
+  const pat = localStorage.getItem('kb_pat');
+  if (!pat) throw new Error('還沒設定 GitHub token（往下拉到「寫入憑證」）');
+  const api = S.apiBase + '/repos/' + S.repo + '/contents/' + relPath;
+  const cur = await fetch(api + '?ref=' + S.branch, { headers: { Authorization: 'token ' + pat } });
+  if (!cur.ok) throw new Error('讀取遠端失敗 ' + cur.status);
+  const j = await cur.json();
+  const put = await fetch(api, {
+    method: 'PUT',
+    headers: { Authorization: 'token ' + pat, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: msg, content: b64(JSON.stringify(obj, null, 2)), sha: j.sha, branch: S.branch })
+  });
+  if (!put.ok) { const t = await put.text(); throw new Error('寫入失敗 ' + put.status + ' ' + t.slice(0, 120)); }
+  return true;
+}
+
+/* ---- 更改密碼 ---- */
+$('pinchange').onclick = async () => {
+  const box = $('pinmsg'); box.innerHTML = '';
+  const a = $('np1').value.trim(), b = $('np2').value.trim();
+  try {
+    if (!/^[0-9]{6}$/.test(a)) throw new Error('新密碼要 6 位數字');
+    if (a !== b) throw new Error('兩次輸入不一樣');
+    const h = await sha256hex(a);
+    const cfg = state.cfg || (await fetch(S.cfgUrl + '?t=' + Date.now()).then(r => r.json()));
+    cfg.parent_pin_sha256 = h;
+    $('pinchange').disabled = true; $('pinchange').textContent = '寫入中…';
+    await commitFile(S.cfgPath, cfg, 'kbank: 更改家長密碼');
+    state.cfg = cfg;
+    $('np1').value = ''; $('np2').value = '';
+    box.innerHTML = '<div class="ok">密碼已更改，下次開這個頁面就用新密碼。</div>';
+  } catch (e) {
+    box.innerHTML = '<div class="err">' + e.message + '</div>';
+  } finally {
+    $('pinchange').disabled = false; $('pinchange').textContent = '更改密碼';
+  }
+};
 
 $('submit').onclick = async ()=>{
   const msg = $('msg');

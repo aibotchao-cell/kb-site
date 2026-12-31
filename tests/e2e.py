@@ -68,7 +68,7 @@ def make_mock(page):
     def handler(route):
         req = route.request
         url = req.url
-        m = re.search(r"/contents/(docs/data/(?:ha|tu)/[^/]+/events\.json)", url)
+        m = re.search(r"/contents/(docs/(?:config\.json|data/(?:ha|tu)/[^/]+/events\.json))", url)
         if not m:
             return route.fulfill(status=404, body='{"message":"not found"}')
         rel = m.group(1)
@@ -288,6 +288,45 @@ def main():
         tu3 = kid_text(page, f"{LOCAL}/data/tu/{TU}/index.html")
         check("小孩賣光 → 投資區回到「還沒有投資」", "還沒有投資" in tu3["invest"], tu3["invest"][:60])
         check("小孩頁明細看得到買進／賣出", "買進 0050" in tu3["ledger"] and "賣出 0050" in tu3["ledger"], tu3["ledger"][:100])
+
+        # ---------- 9c. 更改家長密碼 ----------
+        page.goto(f"{LOCAL}/data/parent/{PA}/index.html", wait_until="networkidle")
+        page.wait_for_selector("#app:not(.hide)")
+        page.wait_for_timeout(1000)
+        page.select_option("#kid", "ha")
+        page.fill("#np1", "123456")
+        page.fill("#np2", "654321")
+        page.click("#pinchange")
+        page.wait_for_selector("#pinmsg .err", timeout=15000)
+        check("改密碼：兩次不一樣 → 被擋", "兩次輸入不一樣" in page.inner_text("#pinmsg"), page.inner_text("#pinmsg")[:80])
+        page.fill("#np1", "12ab")
+        page.fill("#np2", "12ab")
+        page.click("#pinchange")
+        page.wait_for_selector("#pinmsg .err", timeout=15000)
+        check("改密碼：非 6 位數字 → 被擋", "6 位數字" in page.inner_text("#pinmsg"), page.inner_text("#pinmsg")[:80])
+        page.fill("#np1", "135790")
+        page.fill("#np2", "135790")
+        page.click("#pinchange")
+        page.wait_for_selector("#pinmsg .ok, #pinmsg .err", timeout=15000)
+        check("改密碼：成功寫入 config.json", "密碼已更改" in page.inner_text("#pinmsg"), page.inner_text("#pinmsg")[:100])
+        import hashlib
+        newcfg = json.load(open(os.path.join(tmpdir, "docs", "config.json"), encoding="utf-8"))
+        check("改密碼：config.json 的 hash 已更新",
+              newcfg["parent_pin_sha256"] == hashlib.sha256(b"135790").hexdigest(), newcfg["parent_pin_sha256"][:12])
+        # 用新密碼重進（模擬隔天再開）
+        page2 = ctx.new_page()
+        page2.goto(f"{LOCAL}/data/parent/{PA}/index.html", wait_until="networkidle")
+        page2.evaluate("sessionStorage.clear()")
+        page2.reload(wait_until="networkidle")
+        page2.fill("#pin", "886392")
+        page2.click("#pinbtn")
+        page2.wait_for_timeout(800)
+        check("改密碼：舊密碼已進不去", page2.is_hidden("#app") and page2.is_visible("#pinerr"), page2.inner_text("#pinerr"))
+        page2.fill("#pin", "135790")
+        page2.click("#pinbtn")
+        page2.wait_for_selector("#app:not(.hide)", timeout=15000)
+        check("改密碼：新密碼可以進", page2.is_visible("#app"))
+        page2.close()
 
         # ---------- 10. JS 錯誤檢查 ----------
         check("整段測試沒有 JS 例外", not errors, errors[:3])
