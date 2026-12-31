@@ -1,0 +1,59 @@
+:root{
+  --bg:#0e1420; --card:#161f2f; --card2:#1d2839; --line:#26344a;
+  --txt:#e8eefc; --dim:#8fa0bd; --green:#3ddc97; --red:#ff6b6b; --blue:#4c9ffe; --gold:#f1c453;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--txt);
+  font-family:-apple-system,"Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;
+  font-size:16px;line-height:1.5;padding:16px 14px 40px;max-width:520px;margin:0 auto}
+h1{font-size:19px;margin:0}
+h2{font-size:15px;color:var(--dim);margin:22px 0 8px;font-weight:600;letter-spacing:.5px}
+.muted{color:var(--dim);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.total{background:linear-gradient(150deg,#1b2c46,#141d2c);border-color:#2c4370}
+.total .label{font-size:13px;color:var(--dim);letter-spacing:1px}
+.total .big{font-size:40px;font-weight:700;letter-spacing:-1px;margin:2px 0 10px;
+  font-variant-numeric:tabular-nums}
+.total .big small{font-size:18px;color:var(--dim);margin-right:4px;font-weight:500}
+.split{display:flex;gap:10px}
+.split>div{flex:1;background:rgba(255,255,255,.05);border-radius:12px;padding:10px 12px}
+.split .k{font-size:12px;color:var(--dim)}
+.split .v{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
+.up{color:var(--green)} .down{color:var(--red)} .dimv{color:var(--dim)}
+.next{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.next .d{font-size:15px;font-weight:600}
+.next .amt{color:var(--green);font-weight:700;font-size:18px}
+.row{display:flex;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:none}
+.row .l{flex:1;min-width:0}
+.row .t{font-size:15px}
+.row .s{font-size:12px;color:var(--dim);margin-top:2px}
+.row .a{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.row .a .bal{display:block;font-size:11px;color:var(--dim);font-weight:400}
+.pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;background:#22304a;color:#9db6dd;margin-left:6px}
+.tag-deposit{color:#9db6dd} .tag-interest{color:var(--green)} .tag-buy{color:var(--gold)}
+.tag-sell{color:var(--blue)} .tag-dividend{color:var(--gold)} .tag-withdraw{color:var(--red)}
+input,select,button{font:inherit}
+input,select{width:100%;background:#0d1522;border:1px solid var(--line);color:var(--txt);
+  border-radius:10px;padding:11px 12px;margin-top:6px}
+button{background:var(--blue);color:#07101d;border:none;border-radius:12px;padding:13px;
+  width:100%;font-weight:700;margin-top:12px}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--txt)}
+button:disabled{opacity:.5}
+label{display:block;font-size:13px;color:var(--dim);margin-top:12px}
+.err{background:#3a1720;border:1px solid #6d2b36;color:#ffb3b3;padding:10px;border-radius:10px;
+  font-size:13px;margin-top:10px;white-space:pre-wrap}
+.ok{background:#12301f;border:1px solid #1f5d3a;color:#a8f0c8;padding:10px;border-radius:10px;
+  font-size:13px;margin-top:10px;white-space:pre-wrap}
+.tabs{display:flex;gap:6px;margin:14px 0 4px;overflow-x:auto}
+.tabs button{width:auto;flex:1;padding:9px 6px;font-size:14px;background:#141d2c;color:var(--dim);
+  border:1px solid var(--line);margin:0;white-space:nowrap}
+.tabs button.on{background:var(--blue);color:#07101d;font-weight:700}
+.hide{display:none!important}
+.gate{max-width:340px;margin:12vh auto;text-align:center}
+.pin{letter-spacing:14px;text-align:center;font-size:26px;padding:14px}
+.linkbox{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.linkbox code{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#0d1522;
+  border:1px solid var(--line);border-radius:8px;padding:8px;font-size:11px;color:#9db6dd}
+.linkbox button{width:auto;padding:8px 12px;margin:0;font-size:12px}
+.foot{color:#5f708c;font-size:11px;text-align:center;margin-top:24px;line-height:1.8}

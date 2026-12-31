@@ -1,0 +1,26 @@
+{
+  "kid": "tu",
+  "version": 1,
+  "seed_source": "Albert 手機提醒事項截圖 2026-12-31（紅字日期＝給錢日）",
+  "updated": "2026-12-31T15:10:56.432Z",
+  "events": [
+    {
+      "id": "tu-d1",
+      "type": "deposit",
+      "date": "2025-04-18",
+      "amount": 2100,
+      "rate": 0.05,
+      "term_years": 1,
+      "note": "舊紀錄"
+    },
+    {
+      "id": "tu-d2",
+      "type": "deposit",
+      "date": "2023-10-14",
+      "amount": 100,
+      "rate": 0.05,
+      "term_years": 3,
+      "note": "舊紀錄（原標「投資」，實為 5% 存款）"
+    }
+  ]
+}

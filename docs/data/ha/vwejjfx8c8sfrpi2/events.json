@@ -1,0 +1,35 @@
+{
+  "kid": "ha",
+  "version": 1,
+  "seed_source": "Albert 手機提醒事項截圖 2026-12-31（紅字日期＝給錢日）",
+  "updated": "2026-12-31T15:10:56.425Z",
+  "events": [
+    {
+      "id": "ha-d1",
+      "type": "deposit",
+      "date": "2023-10-09",
+      "amount": 200,
+      "rate": 0.05,
+      "term_years": 3,
+      "note": "舊紀錄（原標「投資」，實為 5% 存款）"
+    },
+    {
+      "id": "ha-d2",
+      "type": "deposit",
+      "date": "2023-10-14",
+      "amount": 100,
+      "rate": 0.05,
+      "term_years": 3,
+      "note": "舊紀錄（原標「投資」，實為 5% 存款）"
+    },
+    {
+      "id": "ha-d3",
+      "type": "deposit",
+      "date": "2023-10-26",
+      "amount": 300,
+      "rate": 0.05,
+      "term_years": 3,
+      "note": "舊紀錄（原標「投資」，實為 5% 存款）"
+    }
+  ]
+}

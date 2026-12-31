@@ -1,0 +1,19 @@
+{
+  "rate": 0.05,
+  "tickers": [
+    "0050",
+    "0056"
+  ],
+  "parent_pin_sha256": "d9980f84b8c529841e28416a3f3d36c4297cfb998a3b06b0da6561dffb367caf",
+  "links": {
+    "ha": "vwejjfx8c8sfrpi2",
+    "tu": "z7gdfbr6c5f9vmke",
+    "parent": "a284ctjwxytcecr5"
+  },
+  "names": {
+    "ha": "品衡（哈哈）",
+    "tu": "品安（兔兔）"
+  },
+  "repo": "aibotchao-cell/kb-site",
+  "branch": "main"
+}

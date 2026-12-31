@@ -1,0 +1,424 @@
+// build_pages.mjs — 產生三個頁面（哈 / 吐 / 家長）
+// 用法: node scripts/build_pages.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+const DOCS = path.join(ROOT, 'docs');
+const cfg = JSON.parse(fs.readFileSync(path.join(DOCS, 'config.json'), 'utf8'));
+
+const META = `<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="theme-color" content="#0e1420">`;
+
+/* ============================ 小孩頁 ============================ */
+function kidPage(kid) {
+  const s = {
+    kid,
+    name: cfg.names[kid],
+    rate: cfg.rate,
+    tickers: cfg.tickers,
+    dataUrl: './events.json',
+    pricesUrl: '../../../prices.json',
+  };
+  return `<!doctype html><html lang="zh-Hant"><head>${META}
+<title>${cfg.names[kid]} 的存錢簿</title>
+<link rel="stylesheet" href="../../../assets/kbank.css"></head>
+<body>
+<h1 id="hname">${cfg.names[kid]} 的存錢簿</h1>
+<div class="muted" id="updated"></div>
+
+<div class="card total">
+  <div class="label">我的總資產</div>
+  <div class="big"><small>NT$</small><span id="total">—</span></div>
+  <div class="split">
+    <div><div class="k">現金（年息 5%）</div><div class="v" id="cash">—</div></div>
+    <div><div class="k">投資市值</div><div class="v" id="mv">—</div></div>
+  </div>
+</div>
+
+<div class="card next">
+  <div>
+    <div class="k muted">下次結息</div>
+    <div class="d" id="nextd">—</div>
+  </div>
+  <div style="text-align:right">
+    <div class="amt" id="nexta">—</div>
+    <div class="muted" id="nextn"></div>
+  </div>
+</div>
+
+<h2>我的投資</h2>
+<div class="card" id="invest"></div>
+
+<h2>每一筆錢</h2>
+<div class="card" id="ledger"></div>
+
+<div class="foot">
+  錢放在爸爸這裡，每年 5% 利息，滿一年才給一次。<br>
+  投資是 0050 / 0056，會賺也會賠，跟存款不一樣。<br>
+  <span id="footprice"></span>
+</div>
+
+<script type="module">
+import { simulate, ntd, fmtDate } from '../../../assets/engine.js';
+const S = ${JSON.stringify(s)};
+const $ = (id) => document.getElementById(id);
+
+function todayStr(){ const d=new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10); }
+
+async function main(){
+  const [ev, px] = await Promise.all([
+    fetch(S.dataUrl, {cache:'no-store'}).then(r=>r.json()),
+    fetch(S.pricesUrl, {cache:'no-store'}).then(r=>r.json()).catch(()=>({})),
+  ]);
+  const asOf = todayStr();
+  const r = simulate(ev.events, { asOf, prices: px });
+
+  $('total').textContent = ntd(r.totalAssets);
+  $('cash').textContent = ntd(r.cash);
+  $('mv').textContent = ntd(r.marketValue);
+  if (r.marketValue > 0) {
+    const pnl = r.invest.reduce((s,i)=>s+i.pnl,0);
+    const cost = r.invest.reduce((s,i)=>s+i.cost,0);
+    const pct = cost>0 ? (pnl/cost*100) : 0;
+    $('mv').innerHTML = ntd(r.marketValue) + ' <span class="'+(pnl>=0?'up':'down')+'" style="font-size:13px">'+(pnl>=0?'+':'')+ntd(pnl)+' ('+(pct>=0?'+':'')+pct.toFixed(1)+'%)</span>';
+  }
+  $('updated').textContent = '資料日期 ' + asOf + '（' + ev.events.length + ' 筆紀錄）';
+
+  if (r.nextSettlement) {
+    $('nextd').textContent = r.nextSettlement.date;
+    $('nexta').textContent = '+' + ntd(r.nextSettlement.amount, 2);
+    $('nextn').textContent = '還有 ' + r.nextSettlement.days + ' 天';
+  } else { $('nextd').textContent = '—'; }
+
+  // 投資
+  const inv = $('invest');
+  if (!r.invest.length) {
+    inv.innerHTML = '<div class="muted">還沒有投資。想買 0050 或 0056，跟爸爸說一聲就可以。</div>';
+  } else {
+    inv.innerHTML = r.invest.map(i=>\`
+      <div class="row">
+        <div class="l"><div class="t">\${i.ticker} <span class="pill">\${i.shares} 股</span></div>
+          <div class="s">成本 \${ntd(i.cost)} ・ 現價 \${i.price} (\${i.priceDate})</div></div>
+        <div class="a">\${ntd(i.marketValue)}
+          <span class="bal \${i.pnl>=0?'up':'down'}">\${i.pnl>=0?'+':''}\${ntd(i.pnl)} (\${i.pnlPct>=0?'+':''}\${i.pnlPct}%)</span></div>
+      </div>\`).join('');
+  }
+
+  // 明細（含累計餘額）
+  let run = 0;
+  const rows = r.ledger.map(x=>{
+    run += x.amount;
+    const sign = x.amount>=0?'+':'';
+    return \`<div class="row">
+      <div class="l"><div class="t">\${x.label}\${x.detail?' <span class="s">'+x.detail+'</span>':''}</div>
+        <div class="s">\${x.date}</div></div>
+      <div class="a tag-\${x.type}">\${sign}\${ntd(x.amount)}
+        <span class="bal">餘額 \${ntd(run)}</span></div>
+    </div>\`;
+  }).reverse().join('');
+  $('ledger').innerHTML = rows || '<div class="muted">還沒有紀錄</div>';
+  $('footprice').textContent = px.updated ? ('股價資料日期 ' + px.updated) : '（尚無股價資料）';
+  if (r.warnings.length) console.warn(r.warnings);
+}
+main();
+</script></body></html>`;
+}
+
+/* ============================ 家長頁 ============================ */
+function parentPage() {
+  const s = {
+    kids: Object.keys(cfg.names).map((k) => ({ kid: k, name: cfg.names[k], slug: cfg.links[k] })),
+    rate: cfg.rate,
+    tickers: cfg.tickers,
+    pinSha: cfg.parent_pin_sha256,
+    repo: cfg.repo,
+    branch: cfg.branch,
+    dataBase: '../../',          // 相對 docs/data/parent/<seg>/
+    pricesUrl: '../../../prices.json',
+    apiBase: 'https://api.github.com',
+    siteBase: '../../../data/',
+  };
+  return `<!doctype html><html lang="zh-Hant"><head>${META}
+<title>家長區</title>
+<link rel="stylesheet" href="../../../assets/kbank.css"></head>
+<body>
+<div id="gate" class="gate">
+  <h1>家長區</h1>
+  <div class="muted" style="margin:8px 0 16px">請輸入 6 位數字密碼</div>
+  <input id="pin" class="pin" type="password" inputmode="numeric" maxlength="6" placeholder="••••••">
+  <button id="pinbtn">進入</button>
+  <div id="pinerr" class="err hide"></div>
+</div>
+
+<div id="app" class="hide">
+  <h1>家長區</h1>
+  <div class="muted" id="pupdated"></div>
+
+  <h2>兩個小孩</h2>
+  <div class="card" id="summary"></div>
+
+  <h2>專屬連結（只在這頁顯示，別外流）</h2>
+  <div class="card" id="links"></div>
+
+  <h2>記一筆</h2>
+  <div class="card">
+    <label>給誰</label>
+    <select id="kid"></select>
+    <div class="tabs" id="tabs">
+      <button data-t="deposit" class="on">存入</button>
+      <button data-t="withdraw">取出</button>
+      <button data-t="buy">買進</button>
+      <button data-t="sell">賣出</button>
+    </div>
+
+    <label>日期</label>
+    <input id="f_date" type="date">
+
+    <div id="box_deposit">
+      <label>存入金額（元）</label><input id="f_amount" type="number" inputmode="decimal" step="1" placeholder="1000">
+      <label>年利率（%）</label><input id="f_rate" type="number" step="0.1" value="5">
+      <label>備註</label><input id="f_note" type="text" placeholder="紅包 / 零用錢">
+    </div>
+
+    <div id="box_withdraw" class="hide">
+      <label>取出金額（元）</label><input id="w_amount" type="number" inputmode="decimal" step="1" placeholder="500">
+      <div class="muted" id="w_hint" style="margin-top:6px"></div>
+    </div>
+
+    <div id="box_buy" class="hide">
+      <label>標的</label><select id="b_ticker"></select>
+      <label>投入金額（元）</label><input id="b_amount" type="number" inputmode="decimal" step="1" placeholder="1000">
+      <div class="muted" id="b_hint" style="margin-top:6px"></div>
+    </div>
+
+    <div id="box_sell" class="hide">
+      <label>標的</label><select id="s_ticker"></select>
+      <label>股數</label><input id="s_shares" type="number" inputmode="decimal" step="0.0001" placeholder="5">
+      <div class="muted" id="s_hint" style="margin-top:6px"></div>
+    </div>
+
+    <button id="submit">送出</button>
+    <div id="msg"></div>
+  </div>
+
+  <h2>寫入憑證</h2>
+  <div class="card">
+    <div class="muted">你的 GitHub token 只存在這支手機的瀏覽器，不會上傳。</div>
+    <label>GitHub token（只有一次要填）</label>
+    <input id="pat" type="password" placeholder="github_pat_... 或 ghp_...">
+    <button id="savepat" class="ghost">儲存 token</button>
+    <div id="patmsg" class="muted" style="margin-top:8px"></div>
+  </div>
+
+  <div class="foot">利率 ${(cfg.rate * 100).toFixed(0)}% ・ 標的 ${cfg.tickers.join(' / ')}<br>
+  金額以網站為準；Google Sheet 是每天 23:00 的鏡子。</div>
+</div>
+
+<script type="module">
+import { simulate, ntd, fmtDate, validateBuy, validateSell } from '../../../assets/engine.js';
+const S = ${JSON.stringify(s)};
+const $ = (id)=>document.getElementById(id);
+const state = { prices:{}, data:{}, type:'deposit' };
+
+function todayStr(){ const d=new Date(); const t=new Date(d.getTime()-d.getTimezoneOffset()*60000); return t.toISOString().slice(0,10); }
+const b64 = (str)=>{ const b=new TextEncoder().encode(str); let s=''; b.forEach(x=>s+=String.fromCharCode(x)); return btoa(s); };
+
+/* ---- PIN 閘門 ---- */
+async function sha256hex(s){
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+$('pinbtn').onclick = async ()=>{
+  const v = $('pin').value.trim();
+  if (v.length !== 6) { showPinErr('要 6 位數字'); return; }
+  if (await sha256hex(v) === S.pinSha) {
+    sessionStorage.setItem('kb_unlocked','1'); unlock();
+  } else showPinErr('密碼不對');
+};
+function showPinErr(m){ const e=$('pinerr'); e.textContent=m; e.classList.remove('hide'); }
+function unlock(){ $('gate').classList.add('hide'); $('app').classList.remove('hide'); boot(); }
+if (sessionStorage.getItem('kb_unlocked')==='1') unlock();
+
+/* ---- 資料 ---- */
+function kidPath(k){ const s = S.kids.find(x=>x.kid===k); return \`\${S.dataBase}\${k}/\${s.slug}/events.json\`; }
+
+async function load(){
+  state.prices = await fetch(S.pricesUrl,{cache:'no-store'}).then(r=>r.json()).catch(()=>({}));
+  for (const k of S.kids){
+    const p = kidPath(k.kid);
+    const j = await fetch(p + '?t=' + Date.now(), {cache:'no-store'}).then(r=>r.json());
+    state.data[k.kid] = j;
+  }
+}
+
+function sim(k){
+  return simulate(state.data[k].events, { asOf: todayStr(), prices: state.prices });
+}
+
+function render(){
+  const asOf = todayStr();
+  let tot = 0, cash = 0, mv = 0;
+  const rows = S.kids.map(k=>{
+    const r = sim(k.kid);
+    tot += r.totalAssets; cash += r.cash; mv += r.marketValue;
+    return \`<div class="row">
+      <div class="l"><div class="t">\${k.name}</div>
+        <div class="s">現金 \${ntd(r.cash)} ・ 投資 \${ntd(r.marketValue)}</div></div>
+      <div class="a">\${ntd(r.totalAssets)}
+        <span class="bal">下次結息 \${r.nextSettlement? r.nextSettlement.date : '—'}</span></div>
+    </div>\`;
+  }).join('');
+  $('summary').innerHTML = rows + \`<div class="row">
+      <div class="l"><div class="t">合計</div><div class="s">現金 \${ntd(cash)} ・ 投資市值 \${ntd(mv)}</div></div>
+      <div class="a">\${ntd(tot)}</div></div>\`;
+  $('pupdated').textContent = '資料日期 ' + asOf;
+
+  const host = location.href.replace(/data\\/parent\\/[^/]+\\/index\\.html.*$/, '');
+  $('links').innerHTML = S.kids.map(k=>{
+    const url = host + 'data/' + k.kid + '/' + k.slug + '/index.html';
+    return \`<div class="linkbox"><code>\${k.name}</code><button data-url="\${url}">複製</button></div>
+            <div class="muted" style="margin:-4px 0 10px;font-size:10px;word-break:break-all">\${url}</div>\`;
+  }).join('') + \`<div class="linkbox"><code>家長（本頁）</code><button data-url="\${location.href.split('?')[0]}">複製</button></div>\`;
+  $('links').querySelectorAll('button').forEach(b=>b.onclick=async()=>{
+    try{ await navigator.clipboard.writeText(b.dataset.url); b.textContent='已複製'; setTimeout(()=>b.textContent='複製',1200);}catch(e){ prompt('複製這段網址：', b.dataset.url); }
+  });
+
+  updateHints();
+}
+
+function updateHints(){
+  const k = $('kid').value;
+  const r = sim(k);
+  $('w_hint').textContent = '目前現金 ' + ntd(r.cash) + '（最多可領 ' + ntd(r.cash) + '）';
+  const held = {};
+  r.invest.forEach(i=>held[i.ticker]={shares:i.shares});
+  $('s_hint').textContent = S.tickers.map(t=>t+'：'+(held[t]?held[t].shares:0)+' 股').join('　');
+  const pr = state.prices[$('b_ticker').value];
+  if (pr) $('b_hint').textContent = '可用收盤價：' + pr.date + ' = ' + pr.close + '（買進用前一個交易日收盤價）';
+  // 賣出標的下拉只顯示有持股的
+  [...$('s_ticker').options].forEach(o=>{ o.disabled = !(held[o.value] && held[o.value].shares>0); });
+}
+
+/* ---- 表單 ---- */
+function setType(t){
+  state.type = t;
+  [...$('tabs').children].forEach(b=>b.classList.toggle('on', b.dataset.t===t));
+  ['deposit','withdraw','buy','sell'].forEach(x=>$('box_'+x).classList.toggle('hide', x!==t));
+  $('msg').innerHTML='';
+}
+[...$('tabs').children].forEach(b=>b.onclick=()=>setType(b.dataset.t));
+
+function boot(){
+  $('kid').innerHTML = S.kids.map(k=>\`<option value="\${k.kid}">\${k.name}</option>\`).join('');
+  $('b_ticker').innerHTML = S.tickers.map(t=>\`<option value="\${t}">\${t}</option>\`).join('');
+  $('s_ticker').innerHTML = S.tickers.map(t=>\`<option value="\${t}">\${t}</option>\`).join('');
+  $('f_date').value = todayStr();
+  $('kid').onchange = updateHints;
+  $('b_ticker').onchange = updateHints;
+  $('b_amount').oninput = updateHints;
+  $('pat').value = localStorage.getItem('kb_pat') || '';
+  $('patmsg').textContent = localStorage.getItem('kb_pat') ? '已存 token（' + (localStorage.getItem('kb_pat')||'').slice(0,10) + '…）' : '還沒存 token，送出前要填。';
+  $('savepat').onclick = ()=>{ localStorage.setItem('kb_pat', $('pat').value.trim()); $('patmsg').textContent='已儲存'; };
+  load().then(render).catch(e=>{ $('summary').innerHTML='<div class="err">載入失敗：'+e.message+'</div>'; });
+}
+
+/* ---- 寫入 GitHub ---- */
+async function commitEvents(kid, payload, msg){
+  const pat = localStorage.getItem('kb_pat');
+  if (!pat) throw new Error('還沒設定 GitHub token（往下拉到「寫入憑證」）');
+  const rel = \`docs/data/\${kid}/\${S.kids.find(x=>x.kid===kid).slug}/events.json\`;
+  const api = \`\${S.apiBase}/repos/\${S.repo}/contents/\${rel}\`;
+  const cur = await fetch(api + '?ref=' + S.branch, {headers:{Authorization:'token '+pat}});
+  if (!cur.ok) throw new Error('讀取遠端失敗 ' + cur.status);
+  const j = await cur.json();
+  const body = JSON.stringify(payload, null, 2);
+  const put = await fetch(api, {
+    method:'PUT',
+    headers:{Authorization:'token '+pat,'Content-Type':'application/json'},
+    body: JSON.stringify({ message: msg, content: b64(body), sha: j.sha, branch: S.branch })
+  });
+  if (!put.ok) { const t = await put.text(); throw new Error('寫入失敗 ' + put.status + ' ' + t.slice(0,120)); }
+  return true;
+}
+
+$('submit').onclick = async ()=>{
+  const msg = $('msg');
+  msg.innerHTML = '';
+  const kid = $('kid').value;
+  const date = $('f_date').value || todayStr();
+  const r = sim(kid);
+  const events = state.data[kid].events;
+  let ev = null;
+
+  try{
+    if (state.type === 'deposit'){
+      const amount = Number($('f_amount').value);
+      const rate = Number($('f_rate').value)/100;
+      if (!(amount>0)) throw new Error('金額要大於 0');
+      ev = { id:'p-'+Date.now(), type:'deposit', date, amount,
+             rate: rate||S.rate, term_years:null, note: $('f_note').value || '家長存入' };
+    } else if (state.type === 'withdraw'){
+      const amount = Number($('w_amount').value);
+      if (!(amount>0)) throw new Error('金額要大於 0');
+      if (amount > r.cash) throw new Error('現金只有 ' + ntd(r.cash) + '，不能領 ' + ntd(amount));
+      ev = { id:'p-'+Date.now(), type:'withdraw', date, amount };
+    } else if (state.type === 'buy'){
+      const amount = Number($('b_amount').value);
+      const v = validateBuy({ amount, ticker:$('b_ticker').value, cash:r.cash, prices:state.prices, dateStr:date, tickers:S.tickers });
+      if (!v.ok) throw new Error(v.errors.join('\\n'));
+      ev = { id:'p-'+Date.now(), type:'buy', date, ticker:$('b_ticker').value, amount:v.actualAmount,
+             price_used:v.price, price_date:v.priceDate, shares:v.shares };
+    } else {
+      const shares = Number($('s_shares').value);
+      const held = {}; r.invest.forEach(i=>held[i.ticker]={shares:i.shares});
+      const v = validateSell({ shares, ticker:$('s_ticker').value, holdings:held, prices:state.prices, dateStr:date });
+      if (!v.ok) throw new Error(v.errors.join('\\n'));
+      ev = { id:'p-'+Date.now(), type:'sell', date, ticker:$('s_ticker').value, shares,
+             price_used:v.price, price_date:v.priceDate, amount:v.amount };
+    }
+
+    const payload = { ...state.data[kid], updated: new Date().toISOString(), events: events.concat([ev]) };
+    $('submit').disabled = true;
+    $('submit').textContent = '寫入中…';
+    await commitEvents(kid, payload, \`kbank: \${state.type} \${ev.amount ?? ev.shares} (\${kid}) by parent\`);
+    await load();
+    render();
+    msg.innerHTML = '<div class="ok">已寫入：' + (ev.type) + ' ' + (ev.amount!=null? ntd(ev.amount): ev.shares+' 股') + '（' + (S.kids.find(k=>k.kid===kid)||{}).name + '）<br>小孩頁重新整理就看得到。</div>';
+  } catch(e){
+    msg.innerHTML = '<div class="err">' + e.message + '</div>';
+  } finally {
+    $('submit').disabled = false;
+    $('submit').textContent = '送出';
+    updateHints();
+  }
+};
+</script></body></html>`;
+}
+
+/* ============================ 產生 ============================ */
+function writeKid(kid) {
+  const dir = path.join(DOCS, 'data', kid, cfg.links[kid]);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'index.html'), kidPage(kid), 'utf8');
+  console.log('kid page →', path.relative(ROOT, path.join(dir, 'index.html')));
+}
+function writeParent() {
+  const dir = path.join(DOCS, 'data', 'parent', cfg.links.parent);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'index.html'), parentPage(), 'utf8');
+  console.log('parent page →', path.relative(ROOT, path.join(dir, 'index.html')));
+}
+function writeRoot() {
+  fs.writeFileSync(path.join(DOCS, 'index.html'),
+    `<!doctype html><html><head>${META}<title>404</title></head><body style="background:#0e1420;color:#8fa0bd;font-family:sans-serif;padding:40px"><h1>404</h1><p>這裡沒有東西。</p></body></html>`, 'utf8');
+  fs.writeFileSync(path.join(DOCS, 'robots.txt'), 'User-agent: *\nDisallow: /\n', 'utf8');
+  console.log('root index + robots →', 'docs/');
+}
+for (const k of Object.keys(cfg.names)) writeKid(k);
+writeParent();
+writeRoot();

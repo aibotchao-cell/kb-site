@@ -1,0 +1,8 @@
+.kbank_pin.txt
+node_modules/
+__pycache__/
+*.pyc
+*.log
+.e2e/
+tests_out/
+.env

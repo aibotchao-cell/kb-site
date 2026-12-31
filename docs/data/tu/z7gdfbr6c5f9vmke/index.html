@@ -1,0 +1,106 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="theme-color" content="#0e1420">
+<title>品安（兔兔） 的存錢簿</title>
+<link rel="stylesheet" href="../../../assets/kbank.css"></head>
+<body>
+<h1 id="hname">品安（兔兔） 的存錢簿</h1>
+<div class="muted" id="updated"></div>
+
+<div class="card total">
+  <div class="label">我的總資產</div>
+  <div class="big"><small>NT$</small><span id="total">—</span></div>
+  <div class="split">
+    <div><div class="k">現金（年息 5%）</div><div class="v" id="cash">—</div></div>
+    <div><div class="k">投資市值</div><div class="v" id="mv">—</div></div>
+  </div>
+</div>
+
+<div class="card next">
+  <div>
+    <div class="k muted">下次結息</div>
+    <div class="d" id="nextd">—</div>
+  </div>
+  <div style="text-align:right">
+    <div class="amt" id="nexta">—</div>
+    <div class="muted" id="nextn"></div>
+  </div>
+</div>
+
+<h2>我的投資</h2>
+<div class="card" id="invest"></div>
+
+<h2>每一筆錢</h2>
+<div class="card" id="ledger"></div>
+
+<div class="foot">
+  錢放在爸爸這裡，每年 5% 利息，滿一年才給一次。<br>
+  投資是 0050 / 0056，會賺也會賠，跟存款不一樣。<br>
+  <span id="footprice"></span>
+</div>
+
+<script type="module">
+import { simulate, ntd, fmtDate } from '../../../assets/engine.js';
+const S = {"kid":"tu","name":"品安（兔兔）","rate":0.05,"tickers":["0050","0056"],"dataUrl":"./events.json","pricesUrl":"../../../prices.json"};
+const $ = (id) => document.getElementById(id);
+
+function todayStr(){ const d=new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10); }
+
+async function main(){
+  const [ev, px] = await Promise.all([
+    fetch(S.dataUrl, {cache:'no-store'}).then(r=>r.json()),
+    fetch(S.pricesUrl, {cache:'no-store'}).then(r=>r.json()).catch(()=>({})),
+  ]);
+  const asOf = todayStr();
+  const r = simulate(ev.events, { asOf, prices: px });
+
+  $('total').textContent = ntd(r.totalAssets);
+  $('cash').textContent = ntd(r.cash);
+  $('mv').textContent = ntd(r.marketValue);
+  if (r.marketValue > 0) {
+    const pnl = r.invest.reduce((s,i)=>s+i.pnl,0);
+    const cost = r.invest.reduce((s,i)=>s+i.cost,0);
+    const pct = cost>0 ? (pnl/cost*100) : 0;
+    $('mv').innerHTML = ntd(r.marketValue) + ' <span class="'+(pnl>=0?'up':'down')+'" style="font-size:13px">'+(pnl>=0?'+':'')+ntd(pnl)+' ('+(pct>=0?'+':'')+pct.toFixed(1)+'%)</span>';
+  }
+  $('updated').textContent = '資料日期 ' + asOf + '（' + ev.events.length + ' 筆紀錄）';
+
+  if (r.nextSettlement) {
+    $('nextd').textContent = r.nextSettlement.date;
+    $('nexta').textContent = '+' + ntd(r.nextSettlement.amount, 2);
+    $('nextn').textContent = '還有 ' + r.nextSettlement.days + ' 天';
+  } else { $('nextd').textContent = '—'; }
+
+  // 投資
+  const inv = $('invest');
+  if (!r.invest.length) {
+    inv.innerHTML = '<div class="muted">還沒有投資。想買 0050 或 0056，跟爸爸說一聲就可以。</div>';
+  } else {
+    inv.innerHTML = r.invest.map(i=>`
+      <div class="row">
+        <div class="l"><div class="t">${i.ticker} <span class="pill">${i.shares} 股</span></div>
+          <div class="s">成本 ${ntd(i.cost)} ・ 現價 ${i.price} (${i.priceDate})</div></div>
+        <div class="a">${ntd(i.marketValue)}
+          <span class="bal ${i.pnl>=0?'up':'down'}">${i.pnl>=0?'+':''}${ntd(i.pnl)} (${i.pnlPct>=0?'+':''}${i.pnlPct}%)</span></div>
+      </div>`).join('');
+  }
+
+  // 明細（含累計餘額）
+  let run = 0;
+  const rows = r.ledger.map(x=>{
+    run += x.amount;
+    const sign = x.amount>=0?'+':'';
+    return `<div class="row">
+      <div class="l"><div class="t">${x.label}${x.detail?' <span class="s">'+x.detail+'</span>':''}</div>
+        <div class="s">${x.date}</div></div>
+      <div class="a tag-${x.type}">${sign}${ntd(x.amount)}
+        <span class="bal">餘額 ${ntd(run)}</span></div>
+    </div>`;
+  }).reverse().join('');
+  $('ledger').innerHTML = rows || '<div class="muted">還沒有紀錄</div>';
+  $('footprice').textContent = px.updated ? ('股價資料日期 ' + px.updated) : '（尚無股價資料）';
+  if (r.warnings.length) console.warn(r.warnings);
+}
+main();
+</script></body></html>
