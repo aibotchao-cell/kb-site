@@ -101,7 +101,10 @@ async function refresh(){
     const pct = cost>0 ? (pnl/cost*100) : 0;
     $('mv').innerHTML = ntd(r.marketValue) + ' <span class="'+(pnl>=0?'up':'down')+'" style="font-size:13px">'+(pnl>=0?'+':'')+ntd(pnl)+' ('+(pct>=0?'+':'')+pct.toFixed(1)+'%)</span>';
   }
-  const up = ev.updated ? new Date(ev.updated).toLocaleString('zh-TW', {hour12:false}).slice(0,16) : '';
+  const _d = ev.updated ? new Date(ev.updated) : null;
+  const _p = (n) => String(n).padStart(2, '0');
+  const up = _d ? (_d.getFullYear() + '/' + _p(_d.getMonth() + 1) + '/' + _p(_d.getDate()) + ' ' +
+                   _p(_d.getHours()) + ':' + _p(_d.getMinutes())) : '';
   $('updated').textContent = '資料更新 ' + (up || asOf) + '（' + ev.events.length + ' 筆紀錄）';
 
   if (r.nextSettlement) {
