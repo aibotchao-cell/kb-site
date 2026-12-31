@@ -106,7 +106,7 @@ async function refresh(){
   // 投資
   const inv = $('invest');
   if (!r.invest.length) {
-    inv.innerHTML = '<div class="muted">還沒有投資。想買 0050 或 0056，跟爸爸說一聲就可以。</div>';
+    inv.innerHTML = '<div class="muted">還沒有投資。下面「我要投資」就可以自己買 0050 或 0056。</div>';
   } else {
     inv.innerHTML = r.invest.map(i=>`
       <div class="row">
