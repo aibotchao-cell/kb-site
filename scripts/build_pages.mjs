@@ -102,7 +102,7 @@ function kidPage(kid) {
 </div>
 
 <script type="module">
-import { simulate, ntd, fmtDate, validateBuy, validateSell } from '../../../assets/engine.js';
+import { simulate, ntd, fmtDate, validateBuy, validateSell, priceFor } from '../../../assets/engine.js';
 const S = ${JSON.stringify(s)};
 const $ = (id) => document.getElementById(id);
 const state = { events: [], prices: {}, sim: null, otype: 'buy' };
@@ -185,12 +185,11 @@ function setOtype(t){
 
 function renderOrder(){
   if (!state.sim) return;
-  const px = state.prices[$('o_ticker').value];
-  if (px) {
-    const pdate = px.prev_date || px.date, pclose = px.prev_close || px.close;
-    const tag = (pdate === todayStr()) ? '今日收盤' : '前一交易日收盤';
+  const use = priceFor(todayStr(), state.prices, $('o_ticker').value);
+  if (use) {
+    const tag = (use.date === todayStr()) ? '今日收盤' : '前一交易日收盤';
     $('o_hint').textContent = '現金 ' + ntd(state.sim.cash, 2) + ' ・ 成交價用 ' +
-      pdate + ' ' + tag + ' ' + pclose;
+      use.date + ' ' + tag + ' ' + use.close;
   }
   const h = heldOf();
   $('o_shint').textContent = S.tickers.map(t => t + '：' + (h[t] ? h[t].shares : 0) + ' 股').join('　');
@@ -412,7 +411,7 @@ function parentPage() {
 </div>
 
 <script type="module">
-import { simulate, ntd, fmtDate, validateBuy, validateSell } from '../../../assets/engine.js';
+import { simulate, ntd, fmtDate, validateBuy, validateSell, priceFor } from '../../../assets/engine.js';
 const S = ${JSON.stringify(s)};
 const $ = (id)=>document.getElementById(id);
 const state = { prices:{}, data:{}, type:'deposit', cfg:null, allow:{rules:[]} };
@@ -498,8 +497,9 @@ function updateHints(){
   r.invest.forEach(i=>held[i.ticker]={shares:i.shares});
   $('s_hint').textContent = S.tickers.map(t=>t+'：'+(held[t]?held[t].shares:0)+' 股').join('　');
   const pr = state.prices[$('b_ticker').value];
-  if (pr) $('b_hint').textContent = '成交價：' + pr.date + ' ' +
-    (pr.date === todayStr() ? '今日收盤' : '前一交易日收盤') + ' ' + (pr.prev_close || pr.close);
+  const use = priceFor(todayStr(), state.prices, $('b_ticker').value);
+  if (use) $('b_hint').textContent = '成交價：' + use.date + ' ' +
+    (use.date === todayStr() ? '今日收盤' : '前一交易日收盤') + ' ' + use.close;
   // 賣出標的下拉只顯示有持股的
   [...$('s_ticker').options].forEach(o=>{ o.disabled = !(held[o.value] && held[o.value].shares>0); });
 }

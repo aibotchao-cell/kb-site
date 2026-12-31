@@ -75,7 +75,7 @@
 </div>
 
 <script type="module">
-import { simulate, ntd, fmtDate, validateBuy, validateSell } from '../../../assets/engine.js';
+import { simulate, ntd, fmtDate, validateBuy, validateSell, priceFor } from '../../../assets/engine.js';
 const S = {"kid":"ha","name":"品衡（哈哈）","rate":0.05,"tickers":["0050","0056"],"dataUrl":"./events.json","pricesUrl":"../../../prices.json","repo":"aibotchao-cell/kb-site","branch":"main","apiPath":"docs/data/ha/vwejjfx8c8sfrpi2/events.json","apiBase":"https://api.github.com"};
 const $ = (id) => document.getElementById(id);
 const state = { events: [], prices: {}, sim: null, otype: 'buy' };
@@ -158,12 +158,11 @@ function setOtype(t){
 
 function renderOrder(){
   if (!state.sim) return;
-  const px = state.prices[$('o_ticker').value];
-  if (px) {
-    const pdate = px.prev_date || px.date, pclose = px.prev_close || px.close;
-    const tag = (pdate === todayStr()) ? '今日收盤' : '前一交易日收盤';
+  const use = priceFor(todayStr(), state.prices, $('o_ticker').value);
+  if (use) {
+    const tag = (use.date === todayStr()) ? '今日收盤' : '前一交易日收盤';
     $('o_hint').textContent = '現金 ' + ntd(state.sim.cash, 2) + ' ・ 成交價用 ' +
-      pdate + ' ' + tag + ' ' + pclose;
+      use.date + ' ' + tag + ' ' + use.close;
   }
   const h = heldOf();
   $('o_shint').textContent = S.tickers.map(t => t + '：' + (h[t] ? h[t].shares : 0) + ' 股').join('　');

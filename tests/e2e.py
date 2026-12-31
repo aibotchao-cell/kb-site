@@ -47,6 +47,31 @@ tmpdir = tempfile.mkdtemp(prefix="kbank_e2e_")
 work = os.path.join(tmpdir, "docs")
 shutil.copytree(DOCS, work)
 
+# 重要：線上資料會一直變（Albert 會真的存錢進去），所以本機測試一律用「固定fixture」，
+# 不用線上那份真資料，否則每次都要改期望值。
+FIX_PRICES = {
+    "updated": "2026-12-31",
+    "0050": {"close": 90.9, "date": "2026-12-31", "prev_close": 91.5, "prev_date": "2026-12-30"},
+    "0056": {"close": 45.46, "date": "2026-12-31", "prev_close": 45.76, "prev_date": "2026-12-30"},
+}
+FIX_EVENTS = {
+    "ha": [
+        {"id": "ha-d1", "type": "deposit", "date": "2023-10-09", "amount": 200, "rate": 0.05, "term_years": 3, "note": "fixture"},
+        {"id": "ha-d2", "type": "deposit", "date": "2023-10-14", "amount": 100, "rate": 0.05, "term_years": 3, "note": "fixture"},
+        {"id": "ha-d3", "type": "deposit", "date": "2023-10-26", "amount": 300, "rate": 0.05, "term_years": 3, "note": "fixture"},
+    ],
+    "tu": [
+        {"id": "tu-d1", "type": "deposit", "date": "2025-04-18", "amount": 2100, "rate": 0.05, "term_years": 1, "note": "fixture"},
+        {"id": "tu-d2", "type": "deposit", "date": "2023-10-14", "amount": 100, "rate": 0.05, "term_years": 3, "note": "fixture"},
+    ],
+}
+json.dump(FIX_PRICES, open(os.path.join(work, "prices.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+for _kid, _evs in FIX_EVENTS.items():
+    _p = os.path.join(work, "data", _kid, cfg["links"][_kid], "events.json")
+    json.dump({"kid": _kid, "version": 1, "updated": "", "events": _evs},
+              open(_p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+json.dump({"rules": []}, open(os.path.join(work, "allowance.json"), "w", encoding="utf-8"))
+
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
