@@ -1,7 +1,7 @@
 {
   "kid": "ha",
   "version": 1,
-  "updated": "2026-12-31T16:57:39.667Z",
+  "updated": "2027-01-01T07:10:43.469122",
   "events": [
     {
       "id": "ha-d1",
@@ -48,6 +48,15 @@
       "price_used": 90.9,
       "price_date": "2026-12-31",
       "shares": 85.8085
+    },
+    {
+      "id": "alw-rmybtceqt-2027-01-01",
+      "type": "deposit",
+      "date": "2027-01-01",
+      "amount": 200.0,
+      "rate": 0.05,
+      "term_years": null,
+      "note": "零用金"
     }
   ]
 }
