@@ -83,13 +83,13 @@ function kidPage(kid) {
   </div>
   <button id="osubmit">送出下單</button>
   <div id="omsg"></div>
-  <details style="margin-top:14px">
-    <summary class="muted">第一次用要先貼一次 token（只存在這支手機）</summary>
-    <label>GitHub token</label>
+  <div class="card" id="patbox" style="margin-top:12px;background:var(--soft)">
+    <div style="font-size:14px;font-weight:700" id="pattitle">🔑 下單前要先貼一次 token</div>
+    <div class="muted" style="margin-top:4px">只存在這支手機的瀏覽器，不會上傳、也不會進到網站。貼過一次就不用再貼。</div>
     <input id="opat" type="password" placeholder="github_pat_... 或 ghp_...">
     <button id="osavepat" class="ghost">儲存 token</button>
     <div class="muted" id="opatmsg" style="margin-top:8px"></div>
-  </details>
+  </div>
 </div>
 
 <h2>每一筆錢</h2>
@@ -258,11 +258,19 @@ $('osubmit').onclick = async () => {
   }
 };
 
+function updatePat(){
+  const has = !!(localStorage.getItem('kb_pat') || '').trim();
+  $('pattitle').textContent = has ? '🔑 已設定 token ✓' : '🔑 下單前要先貼一次 token';
+  $('opatmsg').textContent = has
+    ? '這支手機已經可以下單。要換 token 就貼新的再按「儲存 token」。'
+    : '還沒有 token，貼上後按「儲存 token」才可以下單。';
+}
 $('opat').value = localStorage.getItem('kb_pat') || '';
-$('opatmsg').textContent = localStorage.getItem('kb_pat') ? '已存 token' : '還沒存 token';
+updatePat();
 $('osavepat').onclick = () => {
   localStorage.setItem('kb_pat', $('opat').value.trim());
-  $('opatmsg').textContent = $('opat').value.trim() ? '已儲存' : '已清除';
+  updatePat();
+  $('omsg').innerHTML = $('opat').value.trim() ? '<div class="ok">token 已儲存</div>' : '<div class="err">token 已清除</div>';
 };
 
 $('o_ticker').innerHTML = S.tickers.map(t => '<option value="' + t + '">' + t + '</option>').join('');

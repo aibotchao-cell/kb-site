@@ -277,7 +277,7 @@ def main():
         page.goto(f"{LOCAL}/data/tu/{TU}/index.html", wait_until="networkidle")
         page.wait_for_function("document.getElementById('total').textContent !== '—'", timeout=15000)
         check("小孩頁有「我要投資」下單區", page.is_visible("#osubmit") and page.is_visible("#o_ticker"))
-        page.click("details summary")
+        check("小孩頁的 token 欄位是可見的（不用展開）", page.is_visible("#opat") and page.is_visible("#osavepat"))
         page.fill("#opat", TOK)
         page.click("#osavepat")
         check("小孩頁可以把 token 存進自己手機", page.evaluate("localStorage.getItem('kb_pat')") == TOK)
