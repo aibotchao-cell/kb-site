@@ -275,12 +275,22 @@ def main():
 
         # ---------- 9b. 小孩自己下單（弟弟頁，不影響上面的家長測試） ----------
         page.goto(f"{LOCAL}/data/tu/{TU}/index.html", wait_until="networkidle")
+        # 模擬「小孩自己的手機」：這台裝置還沒有 token（parent 測試存過同一 origin 的 localStorage）
+        page.evaluate("localStorage.clear()")
+        page.reload(wait_until="networkidle")
         page.wait_for_function("document.getElementById('total').textContent !== '—'", timeout=15000)
         check("小孩頁有「我要投資」下單區", page.is_visible("#osubmit") and page.is_visible("#o_ticker"))
-        check("小孩頁的 token 欄位是可見的（不用展開）", page.is_visible("#opat") and page.is_visible("#osavepat"))
+        check("小孩頁 token 區可以收疊，且未設定時自動展開（找得到）",
+              page.evaluate("() => document.getElementById('patbox').tagName") == "DETAILS"
+              and page.evaluate("() => document.getElementById('patbox').open") is True
+              and page.is_visible("#opat"))
         page.fill("#opat", TOK)
         page.click("#osavepat")
         check("小孩頁可以把 token 存進自己手機", page.evaluate("localStorage.getItem('kb_pat')") == TOK)
+        check("存好 token 後那一區自動收起來",
+              page.evaluate("() => document.getElementById('patbox').open") is False)
+        check("收起來後摘要仍看得到「已設定」",
+              "已設定" in page.inner_text("#pattitle"), page.inner_text("#pattitle"))
         nputs = len(mock["puts"])
         page.fill("#o_amount", "300")
         page.click("#osubmit")
