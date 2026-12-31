@@ -12,7 +12,20 @@
       "end": null,
       "note": "零用金",
       "active": true
+    },
+    {
+      "id": "rmybtjiza",
+      "kid": "tu",
+      "amount": 200,
+      "rate": 0.05,
+      "cycle": "monthly",
+      "day": 1,
+      "month": null,
+      "start": "2027-01-01",
+      "end": null,
+      "note": "零用錢",
+      "active": true
     }
   ],
-  "updated": "2026-12-31T17:03:45.318Z"
+  "updated": "2026-12-31T17:09:17.401Z"
 }
