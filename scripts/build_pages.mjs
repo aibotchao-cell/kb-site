@@ -110,9 +110,10 @@ const state = { events: [], prices: {}, sim: null, otype: 'buy' };
 function todayStr(){ const d=new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10); }
 
 async function refresh(){
+  const bust = '?t=' + Date.now();
   const [ev, px] = await Promise.all([
-    fetch(S.dataUrl, {cache:'no-store'}).then(r=>r.json()),
-    fetch(S.pricesUrl, {cache:'no-store'}).then(r=>r.json()).catch(()=>({})),
+    fetch(S.dataUrl + bust, {cache:'no-store'}).then(r=>r.json()),
+    fetch(S.pricesUrl + bust, {cache:'no-store'}).then(r=>r.json()).catch(()=>({})),
   ]);
   const asOf = todayStr();
   const r = simulate(ev.events, { asOf, prices: px });
@@ -127,7 +128,8 @@ async function refresh(){
     const pct = cost>0 ? (pnl/cost*100) : 0;
     $('mv').innerHTML = ntd(r.marketValue) + ' <span class="'+(pnl>=0?'up':'down')+'" style="font-size:13px">'+(pnl>=0?'+':'')+ntd(pnl)+' ('+(pct>=0?'+':'')+pct.toFixed(1)+'%)</span>';
   }
-  $('updated').textContent = '資料日期 ' + asOf + '（' + ev.events.length + ' 筆紀錄）';
+  const up = ev.updated ? new Date(ev.updated).toLocaleString('zh-TW', {hour12:false}).slice(0,16) : '';
+  $('updated').textContent = '資料更新 ' + (up || asOf) + '（' + ev.events.length + ' 筆紀錄）';
 
   if (r.nextSettlement) {
     $('nextd').textContent = r.nextSettlement.date;
@@ -462,7 +464,7 @@ if (sessionStorage.getItem('kb_unlocked')==='1') unlock();
 function kidPath(k){ const s = S.kids.find(x=>x.kid===k); return \`\${S.dataBase}\${k}/\${s.slug}/events.json\`; }
 
 async function load(){
-  state.prices = await fetch(S.pricesUrl,{cache:'no-store'}).then(r=>r.json()).catch(()=>({}));
+  state.prices = await fetch(S.pricesUrl + '?t=' + Date.now(),{cache:'no-store'}).then(r=>r.json()).catch(()=>({}));
   for (const k of S.kids){
     const p = kidPath(k.kid);
     const j = await fetch(p + '?t=' + Date.now(), {cache:'no-store'}).then(r=>r.json());

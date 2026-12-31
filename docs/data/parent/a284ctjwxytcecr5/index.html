@@ -156,7 +156,7 @@ if (sessionStorage.getItem('kb_unlocked')==='1') unlock();
 function kidPath(k){ const s = S.kids.find(x=>x.kid===k); return `${S.dataBase}${k}/${s.slug}/events.json`; }
 
 async function load(){
-  state.prices = await fetch(S.pricesUrl,{cache:'no-store'}).then(r=>r.json()).catch(()=>({}));
+  state.prices = await fetch(S.pricesUrl + '?t=' + Date.now(),{cache:'no-store'}).then(r=>r.json()).catch(()=>({}));
   for (const k of S.kids){
     const p = kidPath(k.kid);
     const j = await fetch(p + '?t=' + Date.now(), {cache:'no-store'}).then(r=>r.json());

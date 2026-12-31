@@ -156,6 +156,8 @@ def main():
         check("哈：總資產 = 696", ha["total"] == "696", ha["total"])
         check("哈：現金 = 696", ha["cash"] == "696", ha["cash"])
         check("哈：還沒有投資", "還沒有投資" in ha["invest"], ha["invest"][:60])
+        check("哈：頁面顯示「資料更新」時間（不是只有日期）",
+              page.inner_text("#updated").startswith("資料更新"), page.inner_text("#updated"))
         check("哈：下次結息 2027-10-09", ha["nextd"] == "2027-10-09", ha["nextd"])
         check("哈：下次結息 +11.60", "11.60" in ha["nexta"], ha["nexta"])
         check("哈：明細 15 列（3 存入 + 9 利息 + 3 到期進位）", ha["rows"] == 15, ha["rows"])
