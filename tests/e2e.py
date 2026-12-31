@@ -245,6 +245,50 @@ def main():
         # 買賣同日都用前一日收盤 91.5 → 賣回 599（floor(6.5573×91.5)），現金 196+599 = 795
         check("哈頁：現金回到 795（賣回 599）", int(ha4["cash"].replace(",", "")) == 795, ha4["cash"])
 
+        # ---------- 9b. 小孩自己下單（弟弟頁，不影響上面的家長測試） ----------
+        page.goto(f"{LOCAL}/data/tu/{TU}/index.html", wait_until="networkidle")
+        page.wait_for_function("document.getElementById('total').textContent !== '—'", timeout=15000)
+        check("小孩頁有「我要投資」下單區", page.is_visible("#osubmit") and page.is_visible("#o_ticker"))
+        page.click("details summary")
+        page.fill("#opat", TOK)
+        page.click("#osavepat")
+        check("小孩頁可以把 token 存進自己手機", page.evaluate("localStorage.getItem('kb_pat')") == TOK)
+        nputs = len(mock["puts"])
+        page.fill("#o_amount", "300")
+        page.click("#osubmit")
+        page.wait_for_selector("#omsg .ok, #omsg .err", timeout=15000)
+        check("小孩自己買 300 元 0050 → 成功", "下單完成" in page.inner_text("#omsg"), page.inner_text("#omsg")[:100])
+        kid_buy = json.loads(base64.b64decode(mock["puts"][-1]["body"]["content"]).decode())["events"][-1]
+        check("小孩下單寫進自己的檔、股數 3.2786（300 ÷ 91.5）",
+              kid_buy.get("type") == "buy" and kid_buy.get("shares") == 3.2786, kid_buy)
+        tu2 = kid_text(page, f"{LOCAL}/data/tu/{TU}/index.html")
+        check("小孩買完：現金 2,021、投資區出現持股",
+              tu2["cash"] == "2,021" and "3.2786" in tu2["invest"], f'{tu2["cash"]} / {tu2["invest"][:60]}')
+        check("小孩買完：總資產幾乎不變（2,321 → 2,320 上下）",
+              abs(int(tu2["total"].replace(",", "")) - 2321) <= 2, tu2["total"])
+        # 現金不足要擋
+        nputs = len(mock["puts"])
+        page.fill("#o_amount", "99999")
+        page.click("#osubmit")
+        page.wait_for_selector("#omsg .err", timeout=10000)
+        check("小孩買超過現金 → 被擋、沒有寫入",
+              "現金不足" in page.inner_text("#omsg") and len(mock["puts"]) == nputs, page.inner_text("#omsg")[:90])
+        # 賣出超過持股要擋
+        page.click('#otabs button[data-t="sell"]')
+        page.fill("#o_shares", "100")
+        page.click("#osubmit")
+        page.wait_for_selector("#omsg .err", timeout=10000)
+        check("小孩賣超過持股 → 被擋、沒有寫入",
+              "持股不足" in page.inner_text("#omsg") and len(mock["puts"]) == nputs, page.inner_text("#omsg")[:90])
+        # 全部賣回
+        page.fill("#o_shares", "3.2786")
+        page.click("#osubmit")
+        page.wait_for_selector("#omsg .ok, #omsg .err", timeout=15000)
+        check("小孩賣光 → 成功", "下單完成" in page.inner_text("#omsg"), page.inner_text("#omsg")[:100])
+        tu3 = kid_text(page, f"{LOCAL}/data/tu/{TU}/index.html")
+        check("小孩賣光 → 投資區回到「還沒有投資」", "還沒有投資" in tu3["invest"], tu3["invest"][:60])
+        check("小孩頁明細看得到買進／賣出", "買進 0050" in tu3["ledger"] and "賣出 0050" in tu3["ledger"], tu3["ledger"][:100])
+
         # ---------- 10. JS 錯誤檢查 ----------
         check("整段測試沒有 JS 例外", not errors, errors[:3])
 

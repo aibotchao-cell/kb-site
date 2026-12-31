@@ -23,6 +23,10 @@ function kidPage(kid) {
     tickers: cfg.tickers,
     dataUrl: './events.json',
     pricesUrl: '../../../prices.json',
+    repo: cfg.repo,
+    branch: cfg.branch,
+    apiPath: `docs/data/${kid}/${cfg.links[kid]}/events.json`,
+    apiBase: 'https://api.github.com',
   };
   return `<!doctype html><html lang="zh-Hant"><head>${META}
 <title>${cfg.names[kid]} 的存錢簿</title>
@@ -54,6 +58,35 @@ function kidPage(kid) {
 <h2>我的投資</h2>
 <div class="card" id="invest"></div>
 
+<h2>我要投資</h2>
+<div class="card">
+  <div class="tabs" id="otabs">
+    <button data-t="buy" class="on">買進</button>
+    <button data-t="sell">賣出</button>
+  </div>
+  <label>買什麼</label>
+  <select id="o_ticker"></select>
+  <div id="obox_buy">
+    <label>投入多少錢（元）</label>
+    <input id="o_amount" type="number" inputmode="decimal" step="1" placeholder="300">
+    <div class="muted" id="o_hint" style="margin-top:6px"></div>
+  </div>
+  <div id="obox_sell" class="hide">
+    <label>賣幾股</label>
+    <input id="o_shares" type="number" inputmode="decimal" step="0.0001" placeholder="5">
+    <div class="muted" id="o_shint" style="margin-top:6px"></div>
+  </div>
+  <button id="osubmit">送出下單</button>
+  <div id="omsg"></div>
+  <details style="margin-top:14px">
+    <summary class="muted">第一次用要先貼一次 token（只存在這支手機）</summary>
+    <label>GitHub token</label>
+    <input id="opat" type="password" placeholder="github_pat_... 或 ghp_...">
+    <button id="osavepat" class="ghost">儲存 token</button>
+    <div class="muted" id="opatmsg" style="margin-top:8px"></div>
+  </details>
+</div>
+
 <h2>每一筆錢</h2>
 <div class="card" id="ledger"></div>
 
@@ -64,19 +97,21 @@ function kidPage(kid) {
 </div>
 
 <script type="module">
-import { simulate, ntd, fmtDate } from '../../../assets/engine.js';
+import { simulate, ntd, fmtDate, validateBuy, validateSell } from '../../../assets/engine.js';
 const S = ${JSON.stringify(s)};
 const $ = (id) => document.getElementById(id);
+const state = { events: [], prices: {}, sim: null, otype: 'buy' };
 
 function todayStr(){ const d=new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10); }
 
-async function main(){
+async function refresh(){
   const [ev, px] = await Promise.all([
     fetch(S.dataUrl, {cache:'no-store'}).then(r=>r.json()),
     fetch(S.pricesUrl, {cache:'no-store'}).then(r=>r.json()).catch(()=>({})),
   ]);
   const asOf = todayStr();
   const r = simulate(ev.events, { asOf, prices: px });
+  state.events = ev.events; state.prices = px; state.sim = r;
 
   $('total').textContent = ntd(r.totalAssets);
   $('cash').textContent = ntd(r.cash);
@@ -124,8 +159,109 @@ async function main(){
   $('ledger').innerHTML = rows || '<div class="muted">還沒有紀錄</div>';
   $('footprice').textContent = px.updated ? ('股價資料日期 ' + px.updated) : '（尚無股價資料）';
   if (r.warnings.length) console.warn(r.warnings);
+  renderOrder();
 }
-main();
+
+/* ---------- 投資下單（小孩自己買賣） ---------- */
+const heldOf = () => {
+  const h = {};
+  (state.sim?.invest || []).forEach(i => { h[i.ticker] = { shares: i.shares }; });
+  return h;
+};
+
+function setOtype(t){
+  state.otype = t;
+  [...$('otabs').children].forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  $('obox_buy').classList.toggle('hide', t !== 'buy');
+  $('obox_sell').classList.toggle('hide', t !== 'sell');
+  $('omsg').innerHTML = '';
+  renderOrder();
+}
+
+function renderOrder(){
+  if (!state.sim) return;
+  const px = state.prices[$('o_ticker').value];
+  if (px) {
+    const pdate = px.prev_date || px.date, pclose = px.prev_close || px.close;
+    $('o_hint').textContent = '現金 ' + ntd(state.sim.cash, 2) + ' ・ 成交價用 ' +
+      pdate + ' 收盤 ' + pclose + '（前一個交易日）';
+  }
+  const h = heldOf();
+  $('o_shint').textContent = S.tickers.map(t => t + '：' + (h[t] ? h[t].shares : 0) + ' 股').join('　');
+  [...$('o_ticker').options].forEach(o => {
+    o.disabled = state.otype === 'sell' && !(h[o.value] && h[o.value].shares > 0);
+  });
+}
+
+const b64u = (str) => {
+  const b = new TextEncoder().encode(str); let s = '';
+  b.forEach(x => { s += String.fromCharCode(x); }); return btoa(s);
+};
+
+async function commitOrder(payload, msg){
+  const pat = localStorage.getItem('kb_pat');
+  if (!pat) throw new Error('第一次下單要先在下面「第一次用要先貼一次 token」貼上 GitHub token');
+  const api = S.apiBase + '/repos/' + S.repo + '/contents/' + S.apiPath;
+  const cur = await fetch(api + '?ref=' + S.branch, { headers: { Authorization: 'token ' + pat } });
+  if (!cur.ok) throw new Error('讀取失敗 ' + cur.status);
+  const j = await cur.json();
+  const put = await fetch(api, {
+    method: 'PUT',
+    headers: { Authorization: 'token ' + pat, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: msg, content: b64u(JSON.stringify(payload, null, 2)), sha: j.sha, branch: S.branch })
+  });
+  if (!put.ok) { const t = await put.text(); throw new Error('下單失敗 ' + put.status + ' ' + t.slice(0, 120)); }
+}
+
+$('otabs').addEventListener('click', e => { if (e.target.dataset.t) setOtype(e.target.dataset.t); });
+$('o_ticker').addEventListener('change', renderOrder);
+$('o_amount').addEventListener('input', renderOrder);
+
+$('osubmit').onclick = async () => {
+  const box = $('omsg'); box.innerHTML = '';
+  const date = todayStr();
+  const r = state.sim;
+  let ev = null;
+  try {
+    if (state.otype === 'buy') {
+      const amount = Number($('o_amount').value);
+      const v = validateBuy({ amount, ticker: $('o_ticker').value, cash: r.cash, prices: state.prices, dateStr: date, tickers: S.tickers });
+      if (!v.ok) throw new Error(v.errors.join('\\n'));
+      ev = { id: 'k-' + Date.now(), type: 'buy', date, ticker: $('o_ticker').value, amount: v.actualAmount,
+             price_used: v.price, price_date: v.priceDate, shares: v.shares };
+    } else {
+      const shares = Number($('o_shares').value);
+      const v = validateSell({ shares, ticker: $('o_ticker').value, holdings: heldOf(), prices: state.prices, dateStr: date });
+      if (!v.ok) throw new Error(v.errors.join('\\n'));
+      ev = { id: 'k-' + Date.now(), type: 'sell', date, ticker: $('o_ticker').value, shares,
+             price_used: v.price, price_date: v.priceDate, amount: v.amount };
+    }
+    const payload = { kid: S.kid, version: 1, updated: new Date().toISOString(),
+                      events: state.events.concat([ev]) };
+    $('osubmit').disabled = true; $('osubmit').textContent = '送出中…';
+    await commitOrder(payload, 'kbank: kid ' + ev.type + ' ' + (ev.amount != null ? ev.amount : ev.shares + '股') + ' (' + S.kid + ')');
+    await refresh();
+    box.innerHTML = '<div class="ok">下單完成：' + (ev.type === 'buy'
+      ? '買進 ' + ev.shares + ' 股（' + ntd(ev.amount) + ' 元）'
+      : '賣出 ' + ev.shares + ' 股（' + ntd(ev.amount) + ' 元）') + '</div>';
+    $('o_amount').value = ''; $('o_shares').value = '';
+  } catch (e) {
+    box.innerHTML = '<div class="err">' + e.message + '</div>';
+  } finally {
+    $('osubmit').disabled = false; $('osubmit').textContent = '送出下單';
+    renderOrder();
+  }
+};
+
+$('opat').value = localStorage.getItem('kb_pat') || '';
+$('opatmsg').textContent = localStorage.getItem('kb_pat') ? '已存 token' : '還沒存 token';
+$('osavepat').onclick = () => {
+  localStorage.setItem('kb_pat', $('opat').value.trim());
+  $('opatmsg').textContent = $('opat').value.trim() ? '已儲存' : '已清除';
+};
+
+$('o_ticker').innerHTML = S.tickers.map(t => '<option value="' + t + '">' + t + '</option>').join('');
+refresh();
 </script></body></html>`;
 }
 
