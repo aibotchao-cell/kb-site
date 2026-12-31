@@ -67,6 +67,10 @@ def git(*args, auth=False):
 
 def main():
     dry = "--dry-run" in sys.argv
+    # 2027-01-01 修正：一定要先 pull，否則本機的 allowance.json / events.json 可能是舊的，
+    # 家長剛在手機設定的規則會讀不到（原本只在 push 前 pull，太晚）
+    if not dry:
+        git("pull", "--rebase", "--no-edit", "origin", "main", auth=True)
     if not os.path.exists(ALLOW):
         return  # 沒有設定檔 → 靜默
     rules = json.load(open(ALLOW, encoding="utf-8")).get("rules", [])

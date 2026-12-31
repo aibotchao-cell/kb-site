@@ -54,6 +54,7 @@ dc.DOCS = docs
 dc.CFG = cfg
 pushed = []
 dc.push = lambda msg: (pushed.append(msg), (True, ""))[1]
+dc.pull = lambda: None   # 測試不要真的動 git
 
 check("配息：抓得到 0056 的配息紀錄", len(dc.dividends("0056")) >= 2, len(dc.dividends("0056")))
 check("持股計算：除息日 2026-10-22 應為 15 股",

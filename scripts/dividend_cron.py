@@ -58,6 +58,16 @@ def git(*args, capture=True):
     return subprocess.run(["git"] + list(args), cwd=BASE, capture_output=capture, text=True)
 
 
+def pull():
+    """先同步遠端，否則本機 events.json 可能是舊的（家長手機剛寫過）→ 持股算錯"""
+    tok = open(os.path.expanduser("~/.github_token"), encoding="utf-8").read().strip()
+    import base64
+    auth = "Basic " + base64.b64encode(("x-access-token:" + tok).encode()).decode()
+    subprocess.run(["git", "-c", "http.extraheader=Authorization: " + auth,
+                    "pull", "--rebase", "--no-edit", "origin", "main"],
+                   cwd=BASE, capture_output=True, text=True)
+
+
 def push(msg):
     tok = open(os.path.expanduser("~/.github_token"), encoding="utf-8").read().strip()
     import base64
@@ -73,6 +83,8 @@ def push(msg):
 def main():
     dry = "--dry-run" in sys.argv
     today = datetime.date.today().isoformat()
+    if not dry:
+        pull()
     try:
         divs = {t: dividends(t) for t in TICKERS}
     except Exception as e:

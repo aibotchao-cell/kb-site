@@ -58,6 +58,14 @@ alw.CFG = cfg
 alw.ALLOW = os.path.join(docs, "allowance.json")
 pushed = []
 alw.git = lambda *a, **k: (pushed.append(a), type("R", (), {"returncode": 0, "stdout": "", "stderr": ""}))[1]
+_pull_ok = []
+
+
+def _git_recording(*a, **k):
+    _pull_ok.append(a)
+    pushed.append(a)
+    return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+alw.git = _git_recording
 
 ha = os.path.join(docs, "data", "ha", cfg["links"]["ha"], "events.json")
 before = len(json.load(open(ha, encoding="utf-8"))["events"])
@@ -78,6 +86,10 @@ check("零用金：停用的規則不發", not any("alw-off" in e["id"] for e in
 check("零用金：金額與利率正確", added[0]["amount"] == 100 and added[0]["rate"] == 0.05, added[0])
 pushes = lambda: len([x for x in pushed if x and x[0] == "push"])
 check("零用金：有寫入就 push 一次", pushes() == 1, pushes())
+check("零用金：跑之前會先 pull（否則讀不到家長剛設的規則）",
+      any(c and c[0] == "pull" for c in _pull_ok), _pull_ok[:3])
+check("零用金：pull 在最前面（比任何 push 都早）",
+      _pull_ok and _pull_ok[0][0] == "pull", _pull_ok[:3])
 
 n1 = len([e for e in ev if e["type"] == "deposit"])
 alw.main()
