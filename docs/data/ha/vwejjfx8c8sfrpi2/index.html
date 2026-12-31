@@ -94,8 +94,8 @@ async function main(){
     return `<div class="row">
       <div class="l"><div class="t">${x.label}${x.detail?' <span class="s">'+x.detail+'</span>':''}</div>
         <div class="s">${x.date}</div></div>
-      <div class="a tag-${x.type}">${sign}${ntd(x.amount)}
-        <span class="bal">餘額 ${ntd(run)}</span></div>
+      <div class="a tag-${x.type}">${sign}${ntd(x.amount, 2)}
+        <span class="bal">餘額 ${ntd(run, 2)}</span></div>
     </div>`;
   }).reverse().join('');
   $('ledger').innerHTML = rows || '<div class="muted">還沒有紀錄</div>';
