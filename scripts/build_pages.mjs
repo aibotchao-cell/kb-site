@@ -456,6 +456,10 @@ function parentPage() {
     <input id="np2" type="password" inputmode="numeric" maxlength="8" placeholder="••••">
     <button id="pinchange">更改密碼</button>
     <div id="pinmsg"></div>
+    <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)">
+      <div class="muted" id="pinstatus"></div>
+      <button id="pintoggle" class="ghost" style="margin-top:8px">切換密碼保護</button>
+    </div>
   </div>
 
   <h2>寫入憑證</h2>
@@ -499,7 +503,13 @@ $('pinbtn').onclick = async ()=>{
 };
 function showPinErr(m){ const e=$('pinerr'); e.textContent=m; e.classList.remove('hide'); }
 function unlock(){ $('gate').classList.add('hide'); $('app').classList.remove('hide'); boot(); }
-if (sessionStorage.getItem('kb_unlocked')==='1') unlock();
+async function bootGate(){
+  try { state.cfg = await fetch(S.cfgUrl + '?t=' + Date.now()).then(r => r.json()); } catch (e) { /* 離線 */ }
+  const needPin = !(state.cfg && state.cfg.parent_pin_required === false);
+  if (!needPin) { unlock(); return; }
+  if (sessionStorage.getItem('kb_unlocked') === '1') unlock();
+}
+bootGate();
 
 /* ---- 資料 ---- */
 function kidPath(k){ const s = S.kids.find(x=>x.kid===k); return \`\${S.dataBase}\${k}/\${s.slug}/events.json\`; }
@@ -591,6 +601,7 @@ function boot(){
   $('kid').onchange = updateHints;
   $('b_ticker').onchange = updateHints;
   $('b_amount').oninput = updateHints;
+  renderPinStatus();
   $('pat').value = localStorage.getItem('kb_pat') || '';
   $('patmsg').textContent = localStorage.getItem('kb_pat') ? '已存 token（' + (localStorage.getItem('kb_pat')||'').slice(0,10) + '…）' : '還沒存 token，送出前要填。';
   $('savepat').onclick = ()=>{ localStorage.setItem('kb_pat', $('pat').value.trim()); $('patmsg').textContent='已儲存'; };
@@ -728,6 +739,33 @@ $('pinchange').onclick = async () => {
     box.innerHTML = '<div class="err">' + e.message + '</div>';
   } finally {
     $('pinchange').disabled = false; $('pinchange').textContent = '更改密碼';
+  }
+};
+
+function renderPinStatus(){
+  const on = !(state.cfg && state.cfg.parent_pin_required === false);
+  $('pinstatus').textContent = on
+    ? '目前：有密碼保護（要輸入密碼才能進來）'
+    : '目前：沒有密碼保護（任何人拿到這條連結都能進來）';
+  $('pintoggle').textContent = on ? '關閉密碼保護' : '開啟密碼保護';
+}
+
+$('pintoggle').onclick = async () => {
+  const box = $('pinmsg'); box.innerHTML = '';
+  try {
+    const cfg = state.cfg || (await fetch(S.cfgUrl + '?t=' + Date.now()).then(r => r.json()));
+    const on = !(cfg.parent_pin_required === false);
+    cfg.parent_pin_required = !on;          // 切換
+    $('pintoggle').disabled = true; $('pintoggle').textContent = '寫入中…';
+    await commitFile(S.cfgPath, cfg, 'kbank: ' + (cfg.parent_pin_required ? '開啟' : '關閉') + '家長頁密碼');
+    state.cfg = cfg;
+    renderPinStatus();
+    box.innerHTML = '<div class="ok">已' + (cfg.parent_pin_required ? '開啟' : '關閉') + '密碼保護（重新整理後生效）</div>';
+  } catch (e) {
+    box.innerHTML = '<div class="err">' + e.message + '</div>';
+  } finally {
+    $('pintoggle').disabled = false;
+    renderPinStatus();
   }
 };
 

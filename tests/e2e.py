@@ -71,6 +71,10 @@ for _kid, _evs in FIX_EVENTS.items():
     json.dump({"kid": _kid, "version": 1, "updated": "", "events": _evs},
               open(_p, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 json.dump({"rules": []}, open(os.path.join(work, "allowance.json"), "w", encoding="utf-8"))
+# 測試用 config：預設「開啟密碼保護」，才能驗密碼流程（正式站目前是關閉的）
+_fixcfg = json.load(open(os.path.join(work, "config.json"), encoding="utf-8"))
+_fixcfg["parent_pin_required"] = True
+json.dump(_fixcfg, open(os.path.join(work, "config.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -482,6 +486,24 @@ def main():
                                         vw: document.documentElement.clientWidth })""")
         check("小孩頁 360px 沒有水平溢出", kid_ov["sw"] <= kid_ov["vw"] + 1, kid_ov)
         page.set_viewport_size({"width": 390, "height": 844})
+
+        # ---------- 9f. 可以關掉／開啟家長頁密碼保護 ----------
+        page.evaluate("sessionStorage.setItem('kb_unlocked','1')")
+        page.goto(f"{LOCAL}/data/parent/{PA}/index.html", wait_until="networkidle")
+        page.wait_for_selector("#app:not(.hide)")
+        page.wait_for_timeout(1500)
+        check("有顯示「目前有密碼保護」", "有密碼保護" in page.inner_text("#pinstatus"), page.inner_text("#pinstatus"))
+        page.click("#pintoggle")
+        page.wait_for_selector("#pinmsg .ok, #pinmsg .err", timeout=20000)
+        check("切換成功", "已關閉" in page.inner_text("#pinmsg"), page.inner_text("#pinmsg")[:80])
+        cfg_disk = json.load(open(os.path.join(tmpdir, "docs", "config.json"), encoding="utf-8"))
+        check("config.json 的 parent_pin_required 變成 false",
+              cfg_disk.get("parent_pin_required") is False, cfg_disk.get("parent_pin_required"))
+        page.evaluate("sessionStorage.clear()")
+        page.reload(wait_until="networkidle")
+        page.wait_for_timeout(1500)
+        check("關掉密碼後：不用密碼就直接進家長區",
+              page.is_visible("#app") and page.is_hidden("#gate"))
 
         # ---------- 10. JS 錯誤檢查 ----------
         check("整段測試沒有 JS 例外", not errors, errors[:3])
