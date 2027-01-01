@@ -16,5 +16,6 @@
   },
   "repo": "aibotchao-cell/kb-site",
   "branch": "main",
-  "sheet_id": "1vNQ777aMgGSLs5lCGP36hmxJMx1hexF55YJN_WP_ZR4"
+  "sheet_id": "1vNQ777aMgGSLs5lCGP36hmxJMx1hexF55YJN_WP_ZR4",
+  "parent_pin_required": false
 }
