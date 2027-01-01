@@ -68,7 +68,16 @@ def _git_recording(*a, **k):
 alw.git = _git_recording
 
 ha = os.path.join(docs, "data", "ha", cfg["links"]["ha"], "events.json")
+tu = os.path.join(docs, "data", "tu", cfg["links"]["tu"], "events.json")
+# 固定 fixture：不要讓線上真實資料（家長真的存過錢、cron 真的發過零用金）影響斷言
+json.dump({"kid": "ha", "version": 1, "updated": "", "events": [
+    {"id": "fx-ha-1", "type": "deposit", "date": "2026-01-02", "amount": 1000, "rate": 0.05, "term_years": None},
+]}, open(ha, "w", encoding="utf-8"), ensure_ascii=False)
+json.dump({"kid": "tu", "version": 1, "updated": "", "events": [
+    {"id": "fx-tu-1", "type": "deposit", "date": "2026-01-02", "amount": 500, "rate": 0.05, "term_years": None},
+]}, open(tu, "w", encoding="utf-8"), ensure_ascii=False)
 before = len(json.load(open(ha, encoding="utf-8"))["events"])
+have_before = {e["id"] for e in json.load(open(ha, encoding="utf-8"))["events"]}
 json.dump({"rules": [
     {"id": "m1", "kid": "ha", "amount": 100, "cycle": "monthly", "day": 5,
      "start": "2026-11-01", "note": "零用金", "active": True},
@@ -80,7 +89,7 @@ json.dump({"rules": [
 
 alw.main()
 ev = json.load(open(ha, encoding="utf-8"))["events"]
-added = [e for e in ev if e["type"] == "deposit" and str(e["id"]).startswith("alw-")]
+added = [e for e in ev if e["id"] not in have_before]
 check("零用金：已到期期數都補上（11/5、12/5）", [e["date"] for e in added] == ["2026-11-05", "2026-12-05"], added)
 check("零用金：停用的規則不發", not any("alw-off" in e["id"] for e in ev))
 check("零用金：金額與利率正確", added[0]["amount"] == 100 and added[0]["rate"] == 0.05, added[0])
