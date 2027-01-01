@@ -456,6 +456,33 @@ def main():
         allow2 = json.load(open(os.path.join(tmpdir, "docs", "allowance.json"), encoding="utf-8"))
         check("零用金：可以停用規則", allow2["rules"][-1]["active"] is False, allow2["rules"][-1])
 
+        # ---------- 9e. 手機 360px 不溢出 + 專屬連結可直接點 ----------
+        page.set_viewport_size({"width": 360, "height": 800})
+        page.evaluate("sessionStorage.setItem('kb_unlocked','1')")
+        page.goto(f"{LOCAL}/data/parent/{PA}/index.html", wait_until="networkidle")
+        page.wait_for_selector("#app:not(.hide)")
+        page.wait_for_timeout(1500)
+        ov = page.evaluate("""() => {
+          const w = document.documentElement.clientWidth;
+          const bad = [];
+          document.querySelectorAll('*').forEach(el => { const r = el.getBoundingClientRect();
+            if (r.width > 0 && (r.right > w + 1 || r.left < -1)) bad.push(el.tagName + ':' + (el.textContent||'').trim().slice(0,10)); });
+          return { sw: document.documentElement.scrollWidth, vw: w, bad: bad.slice(0,5) };
+        }""")
+        check("家長頁 360px 沒有水平溢出", ov["sw"] <= ov["vw"] + 1, ov)
+        links = page.evaluate("""() => [...document.querySelectorAll('#links a.linkrow')].map(a => [a.tagName, a.getAttribute('href')])""")
+        check("專屬連結是可以直接點的 <a>（不用複製）",
+              len(links) == 3 and all(t == "A" and "/index.html" in (h or "") for t, h in links), links)
+        check("哈的連結指到哈的頁面", any("/data/ha/" in (h or "") for _, h in links), links)
+        page.click("#links a.linkrow >> nth=0")
+        page.wait_for_load_state("networkidle")
+        page.wait_for_timeout(600)
+        check("點連結就直接跳到小孩頁", "/data/ha/" in page.url and "存錢簿" in page.inner_text("h1"), page.url[-50:])
+        kid_ov = page.evaluate("""() => ({ sw: document.documentElement.scrollWidth,
+                                        vw: document.documentElement.clientWidth })""")
+        check("小孩頁 360px 沒有水平溢出", kid_ov["sw"] <= kid_ov["vw"] + 1, kid_ov)
+        page.set_viewport_size({"width": 390, "height": 844})
+
         # ---------- 10. JS 錯誤檢查 ----------
         check("整段測試沒有 JS 例外", not errors, errors[:3])
 

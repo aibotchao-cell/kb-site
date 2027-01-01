@@ -191,15 +191,20 @@ function render(){
       <div class="a">${ntd(tot)}</div></div>`;
   $('pupdated').textContent = '資料日期 ' + asOf;
 
-  const host = location.href.replace(/data\/parent\/[^/]+\/index\.html.*$/, '');
-  $('links').innerHTML = S.kids.map(k=>{
+  const host = location.href.split('/data/parent/')[0] + '/';
+  const selfUrl = location.href.split('?')[0];
+  const kidRows = S.kids.map(function(k){
     const url = host + 'data/' + k.kid + '/' + k.slug + '/index.html';
-    return `<div class="linkbox"><code>${k.name}</code><button data-url="${url}">複製</button></div>
-            <div class="muted" style="margin:-4px 0 10px;font-size:10px;word-break:break-all">${url}</div>`;
-  }).join('') + `<div class="linkbox"><code>家長（本頁）</code><button data-url="${location.href.split('?')[0]}">複製</button></div>`;
-  $('links').querySelectorAll('button').forEach(b=>b.onclick=async()=>{
-    try{ await navigator.clipboard.writeText(b.dataset.url); b.textContent='已複製'; setTimeout(()=>b.textContent='複製',1200);}catch(e){ prompt('複製這段網址：', b.dataset.url); }
-  });
+    return '<a class="linkrow" href="' + url + '">' +
+             '<img class="avatar sm" src="' + k.avatar + '" alt="">' +
+             '<span class="lname">' + k.name + '</span>' +
+             '<span class="go">開啟 ›</span></a>';
+  }).join('');
+  const urls = S.kids.map(function(k){ return host + 'data/' + k.kid + '/' + k.slug + '/index.html'; });
+  $('links').innerHTML = kidRows +
+    '<a class="linkrow" href="' + selfUrl + '"><span class="lname">家長（本頁）</span><span class="go">開啟 ›</span></a>' +
+    '<div class="muted" style="margin-top:8px;font-size:10.5px;line-height:1.7;word-break:break-all">' +
+    urls.join('<br>') + '</div>';
 
   updateHints();
 }
@@ -287,11 +292,11 @@ function renderAllow(){
     const who = (S.kids.find(function(k){ return k.kid === x.kid; }) || {}).name || x.kid;
     const cyc = x.cycle === 'yearly' ? ('每年 ' + (x.month||1) + '/' + x.day + ' 日') : ('每月 ' + x.day + ' 號');
     const off = x.active === false ? '（已停用）' : '';
-    return '<div class="row"><div class="l"><div class="t">' + who + ' ' + ntd(x.amount) + ' 元 ' + off + '</div>' +
+    return '<div class="arow"><div class="al"><div class="t">' + who + ' ' + ntd(x.amount) + ' 元 ' + off + '</div>' +
       '<div class="s">' + cyc + ' ・ 從 ' + x.start + ' 起' + (x.end ? (' 到 ' + x.end) : '') + (x.note ? (' ・ ' + x.note) : '') + '</div></div>' +
-      '<div class="a"><button class="ghost" style="padding:6px 10px;font-size:12px;margin:0" data-i="' + i + '" data-act="toggle">' +
+      '<div class="acts"><button class="ghost" data-i="' + i + '" data-act="toggle">' +
       (x.active === false ? '啟用' : '停用') + '</button>' +
-      '<button class="ghost" style="padding:6px 10px;font-size:12px;margin:6px 0 0" data-i="' + i + '" data-act="del">刪除</button></div></div>';
+      '<button class="ghost" data-i="' + i + '" data-act="del">刪除</button></div></div>';
   }).join('');
   box.querySelectorAll('button').forEach(function(b){
     b.onclick = async function(){
