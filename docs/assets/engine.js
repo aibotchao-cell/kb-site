@@ -193,10 +193,12 @@ export function simulate(events, opt = {}) {
         realized = round2(realized + gain);
         e._realized = gain;
       }
+      // 2027-01-01：明細要同時看得到「幾股 @ 多少」與「家長寫的緣由」
+      const flowDetail = (e.type === 'buy' || e.type === 'sell') ? `${e.shares} 股 @ ${e.price_used}` : '';
       cashRows.push({
         date: e.date, type: e.type, id: e.id, amount: signed,
         label: { withdraw: '提出', buy: `買進 ${e.ticker || ''}`, sell: `賣出 ${e.ticker || ''}`, dividend: `配息 ${e.ticker || ''}`, adjust: '調整' }[e.type],
-        detail: e.note || (e.type === 'buy' ? `${e.shares} 股 @ ${e.price_used}` : e.type === 'sell' ? `${e.shares} 股 @ ${e.price_used}` : ''),
+        detail: [flowDetail, e.note].filter(Boolean).join(' ・ '),
         ticker: e.ticker, shares: e.shares, price: e.price_used,
         priceDate: e.price_date, realized: e._realized,
       });

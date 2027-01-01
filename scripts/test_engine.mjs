@@ -171,6 +171,28 @@ test('提領不能扣到「還沒存進來」的存款', () => {
   assert.ok(r.warnings.some((x) => x.includes('超出')));
 });
 
+/* ===== 4b. 緣由／備註 ===== */
+test('提出／買進／賣出的緣由都會出現在明細裡', () => {
+  const ev = [
+    { id: 'd', type: 'deposit', date: '2026-01-01', amount: 2000, note: '紅包' },
+    { id: 'w', type: 'withdraw', date: '2026-02-01', amount: 300, note: '買玩具' },
+    { id: 'b', type: 'buy', date: '2026-03-01', ticker: '0050', amount: 500, price_used: 90.9, price_date: '2026-02-26', shares: 5.5, note: '想存久一點' },
+    { id: 's', type: 'sell', date: '2026-04-01', ticker: '0050', shares: 5.5, price_used: 91, price_date: '2026-03-31', amount: 500, note: '換現金' },
+  ];
+  const r = simulate(ev, { asOf: '2026-04-01', prices: P });
+  const row = (id) => r.ledger.find((x) => x.id === id);
+  assert.equal(row('d').detail, '紅包');
+  assert.equal(row('w').detail, '買玩具');
+  assert.match(row('b').detail, /5\.5 股 @ 90\.9 ・ 想存久一點/);
+  assert.match(row('s').detail, /5\.5 股 @ 91 ・ 換現金/);
+});
+test('沒寫緣由時，買賣仍會顯示 股數 @ 價格', () => {
+  const ev = [{ id: 'd', type: 'deposit', date: '2026-01-01', amount: 2000 },
+              { id: 'b', type: 'buy', date: '2026-03-01', ticker: '0050', amount: 500, price_used: 90.9, price_date: '2026-02-26', shares: 5.5 }];
+  const r = simulate(ev, { asOf: '2026-03-01', prices: P });
+  assert.equal(r.ledger.find((x) => x.id === 'b').detail, '5.5 股 @ 90.9');
+});
+
 /* ===== 5. 下單驗算（不可透支） ===== */
 test('現金 300 想買 1000 → 擋下並算出最多可買幾股', () => {
   const r = validateBuy({ amount: 1000, ticker: '0050', cash: 300, prices: P, dateStr: '2027-01-05' });

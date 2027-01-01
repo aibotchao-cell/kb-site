@@ -47,6 +47,8 @@
   <div id="obox_buy">
     <label>投入多少錢（元）</label>
     <input id="o_amount" type="number" inputmode="decimal" step="1" placeholder="300">
+    <label>為什麼想買（選填）</label>
+    <input id="o_note" type="text" placeholder="想存久一點">
     <div class="muted" id="o_hint" style="margin-top:6px"></div>
   </div>
   <div id="obox_sell" class="hide">
@@ -252,7 +254,8 @@ $('osubmit').onclick = async () => {
       const v = validateBuy({ amount, ticker: $('o_ticker').value, cash: r.cash, prices: state.prices, dateStr: date, tickers: S.tickers });
       if (!v.ok) throw new Error(v.errors.join('\n'));
       ev = { id: 'k-' + Date.now(), type: 'buy', date, ticker: $('o_ticker').value, amount: v.actualAmount,
-             price_used: v.price, price_date: v.priceDate, shares: v.shares };
+             price_used: v.price, price_date: v.priceDate, shares: v.shares,
+             note: ($('o_note') ? $('o_note').value : '') || '' };
     } else {
       const shares = Number($('o_shares').value);
       const v = validateSell({ shares, ticker: $('o_ticker').value, holdings: heldOf(), prices: state.prices, dateStr: date });

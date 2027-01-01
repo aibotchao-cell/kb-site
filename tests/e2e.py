@@ -310,6 +310,24 @@ def main():
         check("被別人搶先寫入（409）→ 自動重試成功",
               "已寫入" in page.inner_text("#msg"), page.inner_text("#msg")[:120])
 
+        # ---------- 5c. 取出／買賣都可以記錄緣由 ----------
+        page.click('#tabs button[data-t="withdraw"]')
+        page.fill("#w_amount", "50")
+        page.fill("#w_note", "買玩具")
+        page.click("#submit")
+        page.wait_for_selector("#msg .ok, #msg .err", timeout=20000)
+        check("取出可以填緣由並寫入", "已寫入" in page.inner_text("#msg"), page.inner_text("#msg")[:100])
+        w_ev = json.loads(base64.b64decode(mock["puts"][-1]["body"]["content"]).decode())["events"][-1]
+        check("取出事件的 note = 買玩具", w_ev.get("type") == "withdraw" and w_ev.get("note") == "買玩具", w_ev)
+        ha_note = kid_text(page, f"{LOCAL}/data/ha/{HA}/index.html")
+        check("小孩頁明細看得到取出的緣由", "買玩具" in ha_note["ledger"], ha_note["ledger"][:150])
+        page.goto(f"{LOCAL}/data/parent/{PA}/index.html", wait_until="networkidle")
+        page.wait_for_selector("#app:not(.hide)")
+        page.wait_for_timeout(800)
+        check("四個表單都有「緣由／備註」（存入/取出/買進/賣出）",
+              page.is_visible("#f_note") and page.is_visible("#w_note") or
+              page.evaluate("() => !!document.getElementById('w_note') && !!document.getElementById('b_note') && !!document.getElementById('s_note')"))
+
         # ---------- 9b. 小孩自己下單（弟弟頁，不影響上面的家長測試） ----------
         page.goto(f"{LOCAL}/data/tu/{TU}/index.html", wait_until="networkidle")
         # 模擬「小孩自己的手機」：這台裝置還沒有 token（parent 測試存過同一 origin 的 localStorage）

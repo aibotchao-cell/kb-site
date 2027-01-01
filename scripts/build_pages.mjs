@@ -74,6 +74,8 @@ function kidPage(kid) {
   <div id="obox_buy">
     <label>投入多少錢（元）</label>
     <input id="o_amount" type="number" inputmode="decimal" step="1" placeholder="300">
+    <label>為什麼想買（選填）</label>
+    <input id="o_note" type="text" placeholder="想存久一點">
     <div class="muted" id="o_hint" style="margin-top:6px"></div>
   </div>
   <div id="obox_sell" class="hide">
@@ -279,7 +281,8 @@ $('osubmit').onclick = async () => {
       const v = validateBuy({ amount, ticker: $('o_ticker').value, cash: r.cash, prices: state.prices, dateStr: date, tickers: S.tickers });
       if (!v.ok) throw new Error(v.errors.join('\\n'));
       ev = { id: 'k-' + Date.now(), type: 'buy', date, ticker: $('o_ticker').value, amount: v.actualAmount,
-             price_used: v.price, price_date: v.priceDate, shares: v.shares };
+             price_used: v.price, price_date: v.priceDate, shares: v.shares,
+             note: ($('o_note') ? $('o_note').value : '') || '' };
     } else {
       const shares = Number($('o_shares').value);
       const v = validateSell({ shares, ticker: $('o_ticker').value, holdings: heldOf(), prices: state.prices, dateStr: date });
@@ -383,23 +386,26 @@ function parentPage() {
     <div id="box_deposit">
       <label>存入金額（元）</label><input id="f_amount" type="number" inputmode="decimal" step="1" placeholder="1000">
       <label>年利率（%）</label><input id="f_rate" type="number" step="0.1" value="5">
-      <label>備註</label><input id="f_note" type="text" placeholder="紅包 / 零用錢">
+      <label>緣由／備註</label><input id="f_note" type="text" placeholder="紅包 / 零用錢 / 考試獎金">
     </div>
 
     <div id="box_withdraw" class="hide">
       <label>取出金額（元）</label><input id="w_amount" type="number" inputmode="decimal" step="1" placeholder="500">
+      <label>緣由／備註</label><input id="w_note" type="text" placeholder="買玩具 / 學校費用 / 提領結清">
       <div class="muted" id="w_hint" style="margin-top:6px"></div>
     </div>
 
     <div id="box_buy" class="hide">
       <label>標的</label><select id="b_ticker"></select>
       <label>投入金額（元）</label><input id="b_amount" type="number" inputmode="decimal" step="1" placeholder="1000">
+      <label>緣由／備註</label><input id="b_note" type="text" placeholder="用零用錢買 0050">
       <div class="muted" id="b_hint" style="margin-top:6px"></div>
     </div>
 
     <div id="box_sell" class="hide">
       <label>標的</label><select id="s_ticker"></select>
       <label>股數</label><input id="s_shares" type="number" inputmode="decimal" step="0.0001" placeholder="5">
+      <label>緣由／備註</label><input id="s_note" type="text" placeholder="賣掉換現金">
       <div class="muted" id="s_hint" style="margin-top:6px"></div>
     </div>
 
@@ -740,20 +746,23 @@ $('submit').onclick = async ()=>{
       const amount = Number($('w_amount').value);
       if (!(amount>0)) throw new Error('金額要大於 0');
       if (amount > r.cash) throw new Error('現金只有 ' + ntd(r.cash) + '，不能領 ' + ntd(amount));
-      ev = { id:'p-'+Date.now(), type:'withdraw', date, amount };
+      ev = { id:'p-'+Date.now(), type:'withdraw', date, amount,
+             note: $('w_note').value || '家長提出' };
     } else if (state.type === 'buy'){
       const amount = Number($('b_amount').value);
       const v = validateBuy({ amount, ticker:$('b_ticker').value, cash:r.cash, prices:state.prices, dateStr:date, tickers:S.tickers });
       if (!v.ok) throw new Error(v.errors.join('\\n'));
       ev = { id:'p-'+Date.now(), type:'buy', date, ticker:$('b_ticker').value, amount:v.actualAmount,
-             price_used:v.price, price_date:v.priceDate, shares:v.shares };
+             price_used:v.price, price_date:v.priceDate, shares:v.shares,
+             note: $('b_note').value || '' };
     } else {
       const shares = Number($('s_shares').value);
       const held = {}; r.invest.forEach(i=>held[i.ticker]={shares:i.shares});
       const v = validateSell({ shares, ticker:$('s_ticker').value, holdings:held, prices:state.prices, dateStr:date });
       if (!v.ok) throw new Error(v.errors.join('\\n'));
       ev = { id:'p-'+Date.now(), type:'sell', date, ticker:$('s_ticker').value, shares,
-             price_used:v.price, price_date:v.priceDate, amount:v.amount };
+             price_used:v.price, price_date:v.priceDate, amount:v.amount,
+             note: $('s_note').value || '' };
     }
 
     const payload = { ...state.data[kid], updated: new Date().toISOString(), events: events.concat([ev]) };
